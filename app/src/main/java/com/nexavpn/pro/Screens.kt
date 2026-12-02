@@ -89,157 +89,142 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-// ====================================================================== Accueil
+// ====================================================================== Accueil (Design Cockpit Cyber NEXA)
 
 @Composable
-private fun PowerButton(connected: Boolean, connecting: Boolean, onClick: () -> Unit) {
-    val color = when {
-        connected -> Accent
-        connecting -> Warn
-        else -> Brand
-    }
-    val inf = rememberInfiniteTransition(label = "power")
-    val pulse by inf.animateFloat(
-        initialValue = 0.85f,
+private fun CyberActionButton(
+    connected: Boolean,
+    connecting: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    val shape = RoundedCornerShape(20.dp)
+    val inf = rememberInfiniteTransition(label = "btn_pulse")
+    val pulseAlpha by inf.animateFloat(
+        initialValue = 0.7f,
         targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(2000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "pulse"
-    )
-    val spin by inf.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(8000, easing = LinearEasing)),
-        label = "spin"
-    )
-    val rings by inf.animateFloat(
-        initialValue = 0.6f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1600, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "rings"
+        animationSpec = infiniteRepeatable(tween(1400, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "pulse_alpha"
     )
 
     Box(
         modifier = Modifier
-            .size(240.dp)
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onClick() },
+            .fillMaxWidth()
+            .height(58.dp)
+            .clip(shape)
+            .background(
+                when {
+                    connecting -> SolidColor(Warn.copy(alpha = 0.2f))
+                    connected -> SolidColor(Color(0xFF1B202D))
+                    enabled -> BrandHorizontal
+                    else -> SolidColor(Panel2)
+                }
+            )
+            .border(
+                1.5.dp,
+                when {
+                    connecting -> Warn
+                    connected -> Bad.copy(alpha = 0.6f)
+                    enabled -> Brand.copy(alpha = pulseAlpha)
+                    else -> Line
+                },
+                shape
+            )
+            .clickable(enabled = enabled || connected, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val c = center
-            drawCircle(
-                color = color.copy(alpha = if (connected) 0.15f else 0.08f),
-                radius = 110.dp.toPx() * rings,
-                center = c,
-                style = Stroke(1.5.dp.toPx())
-            )
-            drawCircle(
-                color = color.copy(alpha = if (connected) 0.20f else 0.10f),
-                radius = 100.dp.toPx() * rings * 0.88f,
-                center = c,
-                style = Stroke(1.dp.toPx())
-            )
-            if (connected || connecting) {
-                val ar = 92.dp.toPx()
-                rotate(spin, pivot = c) {
-                    drawArc(
-                        color = color.copy(alpha = if (connecting) 0.6f else 0.3f),
-                        startAngle = -90f,
-                        sweepAngle = 252f,
-                        useCenter = false,
-                        topLeft = Offset(c.x - ar, c.y - ar),
-                        size = Size(ar * 2, ar * 2),
-                        style = Stroke(2.dp.toPx(), cap = StrokeCap.Round)
-                    )
-                }
-            }
-            val gr = 120.dp.toPx() * pulse
-            drawCircle(
-                brush = Brush.radialGradient(
-                    listOf(color.copy(alpha = if (connected) 0.30f else 0.14f), Color.Transparent),
-                    center = c,
-                    radius = gr
-                ),
-                radius = gr,
-                center = c
-            )
-            val rr = 77.dp.toPx()
-            val ringW = 7.dp.toPx()
-            // Disque sombre avec un anneau lumineux (comme la maquette)
-            drawCircle(color = Panel, radius = rr, center = c)
-            drawCircle(
-                color = color.copy(alpha = 0.18f),
-                radius = rr - ringW * 2.2f,
-                center = c,
-                style = Stroke(1.5.dp.toPx())
-            )
-            drawCircle(
-                brush = Brush.sweepGradient(listOf(color, color.copy(alpha = 0.55f), color), center = c),
-                radius = rr - ringW / 2,
-                center = c,
-                style = Stroke(ringW)
-            )
-            if (connected) {
-                // icône « pause »
-                drawRoundRect(
-                    color = Color.White,
-                    topLeft = Offset(c.x - 19.dp.toPx(), c.y - 22.dp.toPx()),
-                    size = Size(11.dp.toPx(), 44.dp.toPx()),
-                    cornerRadius = CornerRadius(4.dp.toPx())
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            if (connecting) {
+                CircularProgressIndicator(
+                    color = Warn,
+                    strokeWidth = 2.5.dp,
+                    modifier = Modifier.size(20.dp)
                 )
-                drawRoundRect(
-                    color = Color.White,
-                    topLeft = Offset(c.x + 8.dp.toPx(), c.y - 22.dp.toPx()),
-                    size = Size(11.dp.toPx(), 44.dp.toPx()),
-                    cornerRadius = CornerRadius(4.dp.toPx())
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    "ÉTABLISSEMENT DU TUNNEL...",
+                    color = Warn,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp,
+                    letterSpacing = 1.sp
                 )
-            } else if (!connecting) {
-                // icône « marche/arrêt »
-                val ir = 22.dp.toPx()
-                val sw = 5.dp.toPx()
-                drawArc(
-                    color = Color.White,
-                    startAngle = -50f,
-                    sweepAngle = 280f,
-                    useCenter = false,
-                    topLeft = Offset(c.x - ir, c.y - ir + 4.dp.toPx()),
-                    size = Size(ir * 2, ir * 2),
-                    style = Stroke(sw, cap = StrokeCap.Round)
+            } else if (connected) {
+                Box(
+                    modifier = Modifier
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(Ok)
                 )
-                drawLine(
-                    color = Color.White,
-                    start = Offset(c.x, c.y - ir - 6.dp.toPx()),
-                    end = Offset(c.x, c.y - 2.dp.toPx()),
-                    strokeWidth = sw,
-                    cap = StrokeCap.Round
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    "DÉCONNECTER LE TUNNEL",
+                    color = TextC,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp,
+                    letterSpacing = 1.sp
+                )
+            } else {
+                Icon(
+                    Icons.Rounded.Shield,
+                    contentDescription = null,
+                    tint = OnBrand,
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    "ACTIVER LA PROTECTION",
+                    color = OnBrand,
+                    fontWeight = FontWeight.Black,
+                    fontSize = 15.sp,
+                    letterSpacing = 1.2.sp
                 )
             }
-        }
-        if (connecting) {
-            CircularProgressIndicator(color = Color.White, strokeWidth = 2.5.dp, modifier = Modifier.size(36.dp))
         }
     }
 }
 
 @Composable
-private fun SpeedChip(icon: ImageVector, value: String, label: String, tint: Color, modifier: Modifier) {
-    val shape = RoundedCornerShape(14.dp)
-    Row(
+private fun TelemetryCard(
+    title: String,
+    speed: String,
+    icon: ImageVector,
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    val shape = RoundedCornerShape(18.dp)
+    Column(
         modifier = modifier
-            .background(Panel2, shape)
+            .background(CardGradient, shape)
             .border(1.dp, Line, shape)
-            .padding(14.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(14.dp)
     ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
-        Spacer(Modifier.width(8.dp))
-        Column {
-            Text(value, color = TextC, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-            Text(label, color = Dim, fontSize = 10.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .background(tint.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(title, color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Medium)
         }
+        Spacer(Modifier.height(10.dp))
+        Text(
+            speed,
+            color = TextC,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = FontFamily.Monospace
+        )
     }
 }
 
-@Composable
 fun HomeScreen(vm: AppViewModel, s: Session, onOpenLogs: () -> Unit) {
     val days = s.daysLeft()
     val lim = s.limitBytes
@@ -261,7 +246,6 @@ fun HomeScreen(vm: AppViewModel, s: Session, onOpenLogs: () -> Unit) {
     val supported = s.type in setOf("ssh", "vmess", "vless", "trojan")
     val canConnect = supported && !expired && !limitReached && !VpnState.connecting
 
-    // Quand le VPN s'arrête, on actualise la consommation officielle auprès du serveur.
     var wasConnected by remember { mutableStateOf(false) }
     LaunchedEffect(VpnState.connected) {
         if (wasConnected && !VpnState.connected) {
@@ -271,7 +255,6 @@ fun HomeScreen(vm: AppViewModel, s: Session, onOpenLogs: () -> Unit) {
         wasConnected = VpnState.connected
     }
 
-    // Chronomètre de connexion.
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(VpnState.connected) {
         while (VpnState.connected) {
@@ -286,11 +269,19 @@ fun HomeScreen(vm: AppViewModel, s: Session, onOpenLogs: () -> Unit) {
         else -> Dim
     }
 
+    val inf = rememberInfiniteTransition(label = "radar_sweep")
+    val radarAngle by inf.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(3500, easing = LinearEasing)),
+        label = "radar_angle"
+    )
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 12.dp),
+            .padding(horizontal = 18.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         if (CrashLog.report.isNotEmpty()) {
@@ -314,7 +305,7 @@ fun HomeScreen(vm: AppViewModel, s: Session, onOpenLogs: () -> Unit) {
             Spacer(Modifier.height(12.dp))
         }
 
-        // En-tête NEXA avec le logo fourni et le statut réel du tunnel.
+        // En-tête NEXA avec signature Muslim Tech Dev et accès aux logs
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
@@ -323,28 +314,15 @@ fun HomeScreen(vm: AppViewModel, s: Session, onOpenLogs: () -> Unit) {
                 painter = androidx.compose.ui.res.painterResource(R.drawable.ic_logo),
                 contentDescription = "Logo NEXA VPN PRO",
                 modifier = Modifier
-                    .size(42.dp)
+                    .size(44.dp)
                     .clip(RoundedCornerShape(13.dp))
                     .border(1.dp, Brand.copy(alpha = 0.45f), RoundedCornerShape(13.dp))
             )
             Spacer(Modifier.width(10.dp))
             Column {
-                Text("NEXA", color = TextC, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                Text("VPN PRO", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                Text("NEXA VPN PRO", color = TextC, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text("By Muslim Tech Dev", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
             }
-            Spacer(Modifier.weight(1f))
-            Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(stateColor))
-            Spacer(Modifier.width(8.dp))
-            Text(
-                when {
-                    VpnState.connected -> "Protégé"
-                    VpnState.connecting -> "Connexion..."
-                    else -> "Non protégé"
-                },
-                color = stateColor,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 14.sp
-            )
             Spacer(Modifier.weight(1f))
             val pill = RoundedCornerShape(20.dp)
             Row(
@@ -361,130 +339,228 @@ fun HomeScreen(vm: AppViewModel, s: Session, onOpenLogs: () -> Unit) {
             }
         }
 
-        Spacer(Modifier.height(20.dp))
-        PowerButton(connected = VpnState.connected, connecting = VpnState.connecting) {
-            if (VpnState.connecting) return@PowerButton
-            if (VpnState.connected) {
-                stopVpn(ctx)
-            } else if (canConnect) {
-                val prepare = VpnService.prepare(ctx)
-                if (prepare != null) launcher.launch(prepare) else startVpn(ctx)
-            }
-        }
-
-        Spacer(Modifier.height(20.dp))
-        Text(
-            when {
-                VpnState.connected -> "VPN Actif"
-                VpnState.connecting -> "Établissement..."
-                else -> "VPN Inactif"
-            },
-            color = stateColor,
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Bold
-        )
-        Spacer(Modifier.height(8.dp))
-        if (VpnState.connected) {
-            val sec = ((now - VpnState.connectedAt) / 1000).coerceAtLeast(0)
-            Text(
-                String.format("%02d:%02d:%02d", sec / 3600, (sec / 60) % 60, sec % 60),
-                color = Dim,
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Light,
-                letterSpacing = 4.sp
-            )
-        } else {
-            Text(
-                if (VpnState.connecting) VpnState.status else "Appuyez pour connecter",
-                color = Dim,
-                fontSize = 13.sp,
-                textAlign = TextAlign.Center
-            )
-        }
-
-        if (VpnState.connected) {
-            Spacer(Modifier.height(18.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                SpeedChip(Icons.Rounded.ArrowDownward, fmtBps(VpnState.downBps), "Téléchargement", Accent, Modifier.weight(1f))
-                SpeedChip(Icons.Rounded.ArrowUpward, fmtBps(VpnState.upBps), "Envoi", Brand, Modifier.weight(1f))
-            }
-        }
-
         Spacer(Modifier.height(18.dp))
-        PanelCard {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+
+        // HUD Cockpit Cyber Shield (Console de commande centrale)
+        val hudShape = RoundedCornerShape(26.dp)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(CardGradient, hudShape)
+                .border(1.2.dp, if (VpnState.connected) Brand.copy(alpha = 0.5f) else Line, hudShape)
+                .padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            // Statut néon supérieur
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .background(stateColor.copy(alpha = 0.12f), RoundedCornerShape(20.dp))
+                    .border(1.dp, stateColor.copy(alpha = 0.3f), RoundedCornerShape(20.dp))
+                    .padding(horizontal = 14.dp, vertical = 6.dp)
+            ) {
+                Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(stateColor))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    when {
+                        VpnState.connected -> "TUNNEL CHIFFRÉ ACTIF"
+                        VpnState.connecting -> "CONNEXION AU NŒUD..."
+                        else -> "PROTECTION INACTIVE"
+                    },
+                    color = stateColor,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.8.sp
+                )
+            }
+
+            Spacer(Modifier.height(20.dp))
+
+            // Emblème radar cyber shield
+            Box(
+                modifier = Modifier.size(160.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                if (VpnState.connected || VpnState.connecting) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        rotate(radarAngle) {
+                            drawCircle(
+                                brush = Brush.sweepGradient(
+                                    listOf(
+                                        Color.Transparent,
+                                        Brand.copy(alpha = 0.25f),
+                                        Accent.copy(alpha = 0.6f),
+                                        Color.Transparent
+                                    )
+                                ),
+                                radius = 76.dp.toPx(),
+                                style = Stroke(width = 2.dp.toPx())
+                            )
+                        }
+                    }
+                }
                 Box(
-                    modifier = Modifier.size(44.dp).clip(CircleShape).background(BrandGradient),
+                    modifier = Modifier
+                        .size(120.dp)
+                        .clip(RoundedCornerShape(30.dp))
+                        .background(Color(0xFF0C101A))
+                        .border(1.5.dp, if (VpnState.connected) Brand else Line, RoundedCornerShape(30.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Rounded.Shield, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+                    androidx.compose.foundation.Image(
+                        painter = androidx.compose.ui.res.painterResource(R.drawable.ic_logo),
+                        contentDescription = "Logo",
+                        modifier = Modifier
+                            .size(92.dp)
+                            .clip(RoundedCornerShape(22.dp))
+                    )
                 }
-                Spacer(Modifier.width(14.dp))
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            // Chronomètre digital monospace
+            if (VpnState.connected) {
+                val sec = ((now - VpnState.connectedAt) / 1000).coerceAtLeast(0)
+                Text(
+                    String.format("%02d:%02d:%02d", sec / 3600, (sec / 60) % 60, sec % 60),
+                    color = TextC,
+                    fontSize = 28.sp,
+                    fontWeight = FontWeight.Light,
+                    fontFamily = FontFamily.Monospace,
+                    letterSpacing = 3.sp
+                )
+                Text("Temps de session", color = Dim, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
+            } else {
+                Text(
+                    "Prêt à sécuriser vos échanges",
+                    color = Muted,
+                    fontSize = 13.sp,
+                    textAlign = TextAlign.Center
+                )
+            }
+
+            Spacer(Modifier.height(20.dp))
+
+            // Grand bouton tactile
+            CyberActionButton(
+                connected = VpnState.connected,
+                connecting = VpnState.connecting,
+                enabled = canConnect
+            ) {
+                if (VpnState.connecting) return@CyberActionButton
+                if (VpnState.connected) {
+                    stopVpn(ctx)
+                } else if (canConnect) {
+                    val prepare = VpnService.prepare(ctx)
+                    if (prepare != null) launcher.launch(prepare) else startVpn(ctx)
+                }
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+
+        // Télémétrie débits direct (Download & Upload)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            TelemetryCard(
+                title = "Téléchargement",
+                speed = fmtBps(VpnState.downBps),
+                icon = Icons.Rounded.ArrowDownward,
+                tint = Accent,
+                modifier = Modifier.weight(1f)
+            )
+            TelemetryCard(
+                title = "Envoi",
+                speed = fmtBps(VpnState.upBps),
+                icon = Icons.Rounded.ArrowUpward,
+                tint = Brand,
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        Spacer(Modifier.height(16.dp))
+
+        // Nœud de routage & Protocole
+        PanelCard {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .background(Brand.copy(alpha = 0.12f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Rounded.Shield, contentDescription = null, tint = Brand, modifier = Modifier.size(20.dp))
+                }
+                Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(s.serverName, color = TextC, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                    Text(s.serverName, color = TextC, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                     Text(
-                        if (expired) "Expiré" else (days?.let { "$it jour(s) restant(s)" } ?: "Expiration inconnue"),
-                        color = if (expired) Bad else Dim,
+                        if (s.country.isNotEmpty()) "${s.country} • ${protoLabel(s.type)}" else protoLabel(s.type),
+                        color = Muted,
                         fontSize = 12.sp
                     )
                 }
-                Icon(Icons.Rounded.Lock, contentDescription = "Profil verrouillé", tint = Dim, modifier = Modifier.size(18.dp))
+                InfoChip(protoLabel(s.type), Icons.Rounded.VpnLock)
             }
         }
-        Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            InfoChip(protoLabel(s.type), Icons.Rounded.VpnLock)
-            if (s.country.isNotEmpty()) InfoChip(s.country, Icons.Rounded.Language)
-        }
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(16.dp))
+
+        // Quota et validité
         PanelCard {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Bottom
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Consommation", color = Muted, fontSize = 13.sp)
+                Text("Consommation & Validité", color = Muted, fontSize = 12.sp)
                 Text(
-                    if (lim == null) "${fmtBytes(used)} · illimité" else "${fmtBytes(used)} / ${fmtBytes(lim)}",
-                    color = TextC,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 14.sp
+                    if (days == null) "Illimité" else if (days <= 0) "Expiré" else "$days j restants",
+                    color = if (expired) Bad else TextC,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
                 )
             }
+            Spacer(Modifier.height(10.dp))
             LinearProgressIndicator(
                 progress = { frac },
-                modifier = Modifier.fillMaxWidth().padding(top = 10.dp).height(8.dp).clip(RoundedCornerShape(8.dp)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(4.dp)),
                 color = barColor,
                 trackColor = Panel2
             )
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(fmtBytes(used), color = TextC, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                Text(if (lim == null) "Illimité" else fmtBytes(lim), color = Dim, fontSize = 12.sp)
+            }
         }
 
-        if (!supported) {
-            Spacer(Modifier.height(12.dp))
-            WarnCard("Les serveurs de type ${s.type} ne sont pas encore pris en charge par cette version.", Warn)
-        }
         if (expired) {
-            Spacer(Modifier.height(12.dp))
-            WarnCard("Ce token a expiré. Demande un nouveau token à ton revendeur.", Bad)
+            Spacer(Modifier.height(10.dp))
+            WarnCard("Ton accès est expiré. Contacte ton revendeur pour renouveler.", Bad)
+        } else if (limitReached) {
+            Spacer(Modifier.height(10.dp))
+            WarnCard("Quota de données atteint. Contacte ton revendeur.", Bad)
+        } else if (!supported) {
+            Spacer(Modifier.height(10.dp))
+            WarnCard("Protocole "${s.type}" non supporté sur cet appareil.", Warn)
         }
-        if (limitReached) {
-            Spacer(Modifier.height(12.dp))
-            WarnCard("La limite de données de ce token est atteinte.", Bad)
-        }
-        if (!VpnState.connected && !VpnState.connecting && VpnState.status != "Déconnecté" && VpnState.status != "Connexion…") {
-            Spacer(Modifier.height(12.dp))
-            WarnCard(VpnState.status, Warn)
-        }
-        vm.message?.let {
-            Spacer(Modifier.height(12.dp))
-            WarnCard(it, Bad)
-        }
-        Spacer(Modifier.height(16.dp))
     }
 }
 
-@Composable
 private fun WarnCard(text: String, tint: Color) {
     val shape = RoundedCornerShape(12.dp)
     Row(

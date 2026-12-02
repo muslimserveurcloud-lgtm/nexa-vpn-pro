@@ -38,27 +38,38 @@ jobs:
           path = "hev-socks5-tunnel/src/hev-jni.c"
           with open(path, "r", encoding="utf-8") as f:
               c = f.read()
-          old = "res = (*vm)->GetEnv (vm, (void **)&env, JNI_VERSION_1_4);\n    if (res != JNI_OK)\n        return JNI_ERR;"
-          new = "res = (*vm)->GetEnv (vm, (void **)&env, JNI_VERSION_1_6);\n    if (res != JNI_OK) {\n        res = (*vm)->GetEnv (vm, (void **)&env, JNI_VERSION_1_4);\n        if (res != JNI_OK) return JNI_ERR;\n    }"
-          c = c.replace(old, new)
-          old_reg = "res = (*env)->RegisterNatives (env, klass, native_methods,\n                                   N_ELEMENTS (native_methods));\n    (*env)->DeleteLocalRef (env, klass);\n    if (res < 0)\n        return JNI_ERR;"
-          new_reg = """res = (*env)->RegisterNatives (env, klass, native_methods, N_ELEMENTS (native_methods));
+
+          # Assurer la compatibilité JNI 1.6
+          c = c.replace("JNI_VERSION_1_4", "JNI_VERSION_1_6")
+
+          # Remplacement sécurisé de JNI_OnLoad
+          marker = "res = (*env)->RegisterNatives"
+          idx = c.find(marker)
+          if idx != -1:
+              end_idx = c.find("return JNI_VERSION", idx)
+              replacement = """res = (*env)->RegisterNatives (env, klass, native_methods, N_ELEMENTS (native_methods));
               if (res < 0) {
                   if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
                   static JNINativeMethod fallback_methods[] = {
+                      { "TProxyStartService", "(Ljava/lang/String;I)Z", (void *)native_start_service },
+                      { "TProxyStopService", "()Z", (void *)native_stop_service },
                       { "TProxyStartService", "(Ljava/lang/String;I)V", (void *)native_start_service },
                       { "TProxyStopService", "()V", (void *)native_stop_service },
+                      { "TProxyIsRunning", "()Z", (void *)native_is_running },
                       { "TProxyGetStats", "()[J", (void *)native_get_stats },
                   };
-                  (*env)->RegisterNatives (env, klass, fallback_methods, 3);
+                  (*env)->RegisterNatives (env, klass, fallback_methods, N_ELEMENTS (fallback_methods));
                   if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
               }
-              (*env)->DeleteLocalRef (env, klass);"""
-          c = c.replace(old_reg, new_reg)
-          c = c.replace("return JNI_VERSION_1_4;", "return JNI_VERSION_1_6;")
+              (*env)->DeleteLocalRef (env, klass);
+              pthread_key_create (&current_jni_env, detach_current_thread);
+              pthread_mutex_init (&mutex, NULL);
+              """
+              c = c[:idx] + replacement + c[end_idx:]
+
           with open(path, "w", encoding="utf-8") as f:
               f.write(c)
-          print("tun2socks JNI patched successfully")
+          print("tun2socks JNI patched successfully for ART")
           '
 
           cd ..
@@ -131,9 +142,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           APK="$(ls app/build/outputs/apk/*/*.apk | head -n 1)"
-          NAME="NexaVpnPro-v0.8.4-build${{ github.run_number }}.apk"
+          NAME="NexaVpnPro-v0.8.5-build${{ github.run_number }}.apk"
           cp "$APK" "$NAME"
-          gh release create "v0.8.4" "$NAME" \
-            --title "NEXA VPN PRO v0.8.4" \
-            --notes "🛡️ **NEXA VPN PRO v0.8.4** — Nouvelle icône NEXA officielle et interface sombre modernisée cyan/bleu, sans modifier le moteur VPN. Basée sur la correction JNI 0.8.3." \
-            --latest || gh release upload "v0.8.4" "$NAME" --clobber
+          gh release create "v0.8.5" "$NAME" \
+            --title "NEXA VPN PRO v0.8.5" \
+            --notes "🛡️ **NEXA VPN PRO v0.8.5** — Refonte complète originale Muslim Tech Dev : splash screen au démarrage (Muslim Tech Dev, logo central, veuillez patienter), onglet dédié « Nous contacter » (WhatsApp et Telegram), cockpit central Cyber Shield et fiabilisation native JNI." \
+            --latest || gh release upload "v0.8.5" "$NAME" --clobber

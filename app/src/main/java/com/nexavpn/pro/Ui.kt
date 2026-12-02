@@ -1,6 +1,7 @@
 package com.nexavpn.pro
 
 import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.BackHandler
@@ -27,21 +28,25 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DataUsage
+import androidx.compose.material.icons.rounded.HeadsetMic
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -56,21 +61,21 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.delay
 
-const val APP_VERSION = "0.8.4"
+const val APP_VERSION = "0.8.5"
 
 // ---------------------------------------------------------------- palette (bleu électrique + cyan, thème sombre)
 val Bg = Color(0xFF080A10)
@@ -116,19 +121,19 @@ fun AppBackground(content: @Composable BoxScope.() -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Bg, Color(0xFF0A2216))))
+            .background(Brush.verticalGradient(listOf(Bg, Color(0xFF060912))))
             .drawBehind {
                 val r1 = 360.dp.toPx()
                 val c1 = Offset(size.width, 0f)
                 drawCircle(
-                    brush = Brush.radialGradient(listOf(Brand.copy(alpha = 0.10f), Color.Transparent), center = c1, radius = r1),
+                    brush = Brush.radialGradient(listOf(Brand.copy(alpha = 0.08f), Color.Transparent), center = c1, radius = r1),
                     radius = r1,
                     center = c1
                 )
                 val r2 = 280.dp.toPx()
                 val c2 = Offset(0f, size.height)
                 drawCircle(
-                    brush = Brush.radialGradient(listOf(Accent.copy(alpha = 0.07f), Color.Transparent), center = c2, radius = r2),
+                    brush = Brush.radialGradient(listOf(Accent.copy(alpha = 0.06f), Color.Transparent), center = c2, radius = r2),
                     radius = r2,
                     center = c2
                 )
@@ -208,19 +213,124 @@ fun protoLabel(type: String): String = when (type.lowercase()) {
     else -> type.uppercase()
 }
 
+// ---------------------------------------------------------------- écran de démarrage Splash (Muslim Tech Dev)
+
+@Composable
+fun SplashScreen(onFinished: () -> Unit) {
+    LaunchedEffect(Unit) {
+        delay(2200)
+        onFinished()
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF05070D))
+            .padding(horizontal = 24.dp, vertical = 36.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        // En haut : Marque développeur "Muslim Tech Dev"
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(top = 28.dp)
+        ) {
+            Text(
+                "MUSLIM TECH DEV",
+                color = Accent,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 3.sp
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "High Performance Network Security",
+                color = Dim,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = 1.sp
+            )
+        }
+
+        // Au centre : Logo NEXA officiel avec aura lumineuse
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(136.dp)
+                    .clip(RoundedCornerShape(34.dp))
+                    .background(Brush.radialGradient(listOf(Brand.copy(alpha = 0.20f), Color.Transparent)))
+                    .border(1.5.dp, Brand.copy(alpha = 0.55f), RoundedCornerShape(34.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                androidx.compose.foundation.Image(
+                    painter = androidx.compose.ui.res.painterResource(R.drawable.ic_logo),
+                    contentDescription = "Logo NEXA VPN PRO",
+                    modifier = Modifier
+                        .size(112.dp)
+                        .clip(RoundedCornerShape(28.dp))
+                )
+            }
+            Spacer(Modifier.height(26.dp))
+            Text(
+                text = buildAnnotatedString {
+                    append("NEXA ")
+                    withStyle(SpanStyle(color = Brand, fontWeight = FontWeight.Black)) { append("VPN PRO") }
+                },
+                color = TextC,
+                fontSize = 26.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.5.sp
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Protection & Tunnels Multi-Protocoles",
+                color = Muted,
+                fontSize = 13.sp
+            )
+        }
+
+        // En bas : Indicateur de chargement circulaire néon + "Veuillez patienter..."
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(bottom = 24.dp)
+        ) {
+            CircularProgressIndicator(
+                color = Brand,
+                strokeWidth = 3.dp,
+                modifier = Modifier.size(32.dp)
+            )
+            Spacer(Modifier.height(14.dp))
+            Text(
+                "Veuillez patienter...",
+                color = Muted,
+                fontSize = 13.sp,
+                letterSpacing = 0.5.sp
+            )
+        }
+    }
+}
+
 // ---------------------------------------------------------------- racine
 
 @Composable
 fun AppRoot(vm: AppViewModel = viewModel()) {
+    var splashDone by remember { mutableStateOf(false) }
+
     AppBackground {
-        val s = vm.session
-        if (s == null) ActivationScreen(vm) else MainShell(vm, s)
+        if (!splashDone) {
+            SplashScreen(onFinished = { splashDone = true })
+        } else {
+            val s = vm.session
+            if (s == null) ActivationScreen(vm) else MainShell(vm, s)
+        }
     }
 }
 
 @Composable
 private fun ActivationScreen(vm: AppViewModel) {
     var token by remember { mutableStateOf("") }
+    val context = LocalContext.current
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -272,11 +382,11 @@ private fun ActivationScreen(vm: AppViewModel) {
                 Text(it, color = Bad, modifier = Modifier.padding(top = 12.dp))
             }
         }
-        val context = androidx.compose.ui.platform.LocalContext.current
-        androidx.compose.material3.OutlinedButton(
+
+        OutlinedButton(
             onClick = {
-                val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(Config.PORTAL_URL))
-                context.startActivity(intent)
+                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(Config.PORTAL_URL))
+                try { context.startActivity(intent) } catch (_: Throwable) {}
             },
             modifier = Modifier.fillMaxWidth().padding(top = 10.dp)
         ) {
@@ -284,13 +394,27 @@ private fun ActivationScreen(vm: AppViewModel) {
             Spacer(Modifier.width(8.dp))
             Text("J'ai payé, vérifier ma transaction", color = TextC)
         }
+
+        // Contact Support rapide
+        OutlinedButton(
+            onClick = {
+                val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/"))
+                try { context.startActivity(intent) } catch (_: Throwable) {}
+            },
+            modifier = Modifier.fillMaxWidth().padding(top = 10.dp)
+        ) {
+            Icon(Icons.Rounded.HeadsetMic, contentDescription = null, modifier = Modifier.size(18.dp), tint = Accent)
+            Spacer(Modifier.width(8.dp))
+            Text("Nous contacter (WhatsApp / Telegram)", color = Accent)
+        }
+
         Spacer(Modifier.height(8.dp))
         val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) vm.importUri(uri)
         }
         OutlinedButton(
             onClick = { picker.launch(arrayOf("*/*")) },
-            modifier = Modifier.fillMaxWidth().padding(top = 14.dp)
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
         ) { Text("Importer un fichier .nexa") }
     }
 }
@@ -327,7 +451,102 @@ fun DeviceIdCard(id: String) {
     }
 }
 
-// ---------------------------------------------------------------- navigation : 5 onglets + écrans secondaires
+// ---------------------------------------------------------------- onglet "Nous contacter" (WhatsApp & Telegram)
+
+@Composable
+fun ContactScreen() {
+    val ctx = LocalContext.current
+    ScreenColumn {
+        Text("Nous contacter", color = TextC, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text(
+            "Une question, un problème ou besoin d'une souscription ? Contacte directement notre équipe Muslim Tech Dev.",
+            color = Muted,
+            fontSize = 13.sp
+        )
+
+        Spacer(Modifier.height(4.dp))
+
+        // WhatsApp
+        PanelCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF25D366).copy(alpha = 0.15f))
+                        .border(1.dp, Color(0xFF25D366).copy(alpha = 0.45f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("WA", color = Color(0xFF25D366), fontWeight = FontWeight.Black, fontSize = 16.sp)
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("WhatsApp Support", color = TextC, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text("Assistance directe par message WhatsApp", color = Muted, fontSize = 12.sp)
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            OutlinedButton(
+                onClick = {
+                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/"))
+                    try { ctx.startActivity(intent) } catch (_: Throwable) {}
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Ouvrir WhatsApp", color = Color(0xFF25D366), fontWeight = FontWeight.SemiBold)
+            }
+        }
+
+        // Telegram
+        PanelCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF229ED9).copy(alpha = 0.15f))
+                        .border(1.dp, Color(0xFF229ED9).copy(alpha = 0.45f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("TG", color = Color(0xFF229ED9), fontWeight = FontWeight.Black, fontSize = 16.sp)
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Canal & Support Telegram", color = TextC, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text("Rejoins la communauté et contacte notre équipe", color = Muted, fontSize = 12.sp)
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            OutlinedButton(
+                onClick = {
+                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/"))
+                    try { ctx.startActivity(intent) } catch (_: Throwable) {}
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Ouvrir Telegram", color = Color(0xFF229ED9), fontWeight = FontWeight.SemiBold)
+            }
+        }
+
+        // Signature Muslim Tech Dev
+        PanelCard {
+            Text("Muslim Tech Dev", color = Accent, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Text(
+                "Développé avec excellence par Muslim Tech Dev. Solution VPN haute performance multi-protocoles (VLESS, VMess, Trojan, SSH, UDP Custom, SlowDNS).",
+                color = Dim,
+                fontSize = 11.sp,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                Text("Version de l'application", color = Muted, fontSize = 11.sp)
+                Text(APP_VERSION, color = TextC, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- navigation : 5 onglets originaux + sous-écrans
 
 enum class Sub(val title: String) {
     APPS("Applications exclues"),
@@ -338,7 +557,8 @@ enum class Sub(val title: String) {
     SPEED("Speedtest"),
     HWID("Hardware ID"),
     CHECKER("Response checker"),
-    GUIDE("Guide")
+    GUIDE("Guide"),
+    LOGS("Historique des logs")
 }
 
 @Composable
@@ -357,10 +577,10 @@ private fun MainShell(vm: AppViewModel, s: Session) {
                 SubScreen(current) { sub = null }
             } else {
                 when (tab) {
-                    0 -> HomeScreen(vm, s) { tab = 3 }
+                    0 -> HomeScreen(vm, s) { sub = Sub.LOGS }
                     1 -> AccountScreen(vm, s)
                     2 -> UsageScreen(s)
-                    3 -> HistoryScreen()
+                    3 -> ContactScreen()
                     else -> SettingsScreen { sub = it }
                 }
             }
@@ -374,10 +594,10 @@ private fun MainShell(vm: AppViewModel, s: Session) {
 @Composable
 private fun BottomBar(selected: Int, onSelect: (Int) -> Unit) {
     val items = listOf(
-        "Accueil" to Icons.Rounded.Home,
+        "Accueil" to Icons.Rounded.Shield,
         "Compte" to Icons.Rounded.Person,
         "Usage" to Icons.Rounded.DataUsage,
-        "Historique" to Icons.Rounded.History,
+        "Contact" to Icons.Rounded.HeadsetMic,
         "Réglages" to Icons.Rounded.Settings
     )
     NavigationBar(containerColor = Panel) {
@@ -388,8 +608,8 @@ private fun BottomBar(selected: Int, onSelect: (Int) -> Unit) {
                 icon = { Icon(icon, contentDescription = label) },
                 label = { Text(label, fontSize = 11.sp) },
                 colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = Accent,
-                    selectedTextColor = Accent,
+                    selectedIconColor = Brand,
+                    selectedTextColor = Brand,
                     indicatorColor = Brand.copy(alpha = 0.15f),
                     unselectedIconColor = Dim,
                     unselectedTextColor = Dim
@@ -420,6 +640,7 @@ private fun SubScreen(sub: Sub, onBack: () -> Unit) {
                 Sub.HWID -> HardwareIdScreen()
                 Sub.CHECKER -> ResponseCheckerScreen()
                 Sub.GUIDE -> GuideScreen()
+                Sub.LOGS -> HistoryScreen()
             }
         }
     }
