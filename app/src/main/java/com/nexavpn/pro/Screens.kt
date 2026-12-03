@@ -13,6 +13,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -225,6 +226,7 @@ private fun TelemetryCard(
     }
 }
 
+@Composable
 fun HomeScreen(vm: AppViewModel, s: Session, onOpenLogs: () -> Unit) {
     val days = s.daysLeft()
     val lim = s.limitBytes
@@ -556,11 +558,12 @@ fun HomeScreen(vm: AppViewModel, s: Session, onOpenLogs: () -> Unit) {
             WarnCard("Quota de données atteint. Contacte ton revendeur.", Bad)
         } else if (!supported) {
             Spacer(Modifier.height(10.dp))
-            WarnCard("Protocole "${s.type}" non supporté sur cet appareil.", Warn)
+            WarnCard("Protocole \"${s.type}\" non supporté sur cet appareil.", Warn)
         }
     }
 }
 
+@Composable
 private fun WarnCard(text: String, tint: Color) {
     val shape = RoundedCornerShape(12.dp)
     Row(
