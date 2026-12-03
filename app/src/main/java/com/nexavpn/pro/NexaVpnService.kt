@@ -13,6 +13,9 @@ import java.net.HttpURLConnection
 import java.net.InetSocketAddress
 import java.net.Proxy
 import java.net.URL
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.net.Socket
 
 class NexaVpnService : VpnService() {
 
@@ -171,26 +174,36 @@ class NexaVpnService : VpnService() {
 
     // ------------------------------------------------------------------ vérifications du moteur
 
-    /** Vérifie que le serveur laisse réellement passer du trafic via le SOCKS local. */
+    /** Vérifie que le serveur laisse réellement passer du trafic via le SOCKS local avec DNS distant. */
     private fun checkTunnel(port: Int): Boolean {
-        val targets = listOf(
-            "http://connectivitycheck.gstatic.com/generate_204",
-            "http://cp.cloudflare.com/generate_204",
-            "https://connectivitycheck.gstatic.com/generate_204"
-        )
         val proxy = Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", port))
-        for (u in targets) {
+        val targets = listOf(
+            "connectivitycheck.gstatic.com",
+            "cp.cloudflare.com",
+            "1.1.1.1"
+        )
+        for (host in targets) {
             for (attempt in 1..2) {
+                var s: Socket? = null
                 try {
-                    val c = URL(u).openConnection(proxy) as HttpURLConnection
-                    c.connectTimeout = 6000
-                    c.readTimeout = 6000
-                    c.instanceFollowRedirects = false
-                    val code = c.responseCode
-                    c.disconnect()
-                    if (code in 200..399) return true
+                    s = Socket(proxy)
+                    s.soTimeout = 5000
+                    // createUnresolved délègue la résolution DNS au tunnel distant (crucial quand la SIM locale n'a pas de crédit)
+                    s.connect(InetSocketAddress.createUnresolved(host, 80), 5000)
+                    val out = s.getOutputStream()
+                    val req = "GET /generate_204 HTTP/1.1\r\nHost: $host\r\nUser-Agent: curl/7.88.1\r\nConnection: close\r\n\r
+"
+                    out.write(req.toByteArray(Charsets.US_ASCII))
+                    out.flush()
+                    val reader = BufferedReader(InputStreamReader(s.getInputStream(), Charsets.US_ASCII))
+                    val statusLine = reader.readLine() ?: ""
+                    if (statusLine.startsWith("HTTP/") && (statusLine.contains("200") || statusLine.contains("204") || statusLine.contains("301") || statusLine.contains("302"))) {
+                        return true
+                    }
                 } catch (_: Exception) {
-                    try { Thread.sleep(400) } catch (_: InterruptedException) { return false }
+                    try { Thread.sleep(250) } catch (_: InterruptedException) { return false }
+                } finally {
+                    try { s?.close() } catch (_: Exception) {}
                 }
             }
         }
