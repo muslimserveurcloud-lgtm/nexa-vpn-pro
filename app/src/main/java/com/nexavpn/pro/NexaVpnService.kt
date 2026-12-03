@@ -12,6 +12,10 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.InetSocketAddress
 import java.net.Proxy
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import java.net.URL
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -24,6 +28,15 @@ class NexaVpnService : VpnService() {
         const val ACTION_STOP = "com.muslim.vpnpro.STOP"
         private const val DNS_ADDR = "198.18.0.2"
         private const val REPORT_EVERY_MS = 30_000L
+        private const val NOTIF_ID = 2026
+        private const val CHANNEL_ID = "nexa_vpn_status"
+
+        fun formatBytes(bytes: Long): String {
+            if (bytes < 1024) return "$bytes B"
+            val exp = (Math.log(bytes.toDouble()) / Math.log(1024.0)).toInt().coerceIn(1, 4)
+            val pre = "KMGT"[exp - 1]
+            return String.format(java.util.Locale.US, "%.1f %cB", bytes / Math.pow(1024.0, exp.toDouble()), pre)
+        }
     }
 
     private var tunnel: Engine? = null
@@ -53,6 +66,92 @@ class NexaVpnService : VpnService() {
         super.onDestroy()
     }
 
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                "État du tunnel NEXA VPN",
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = "Affiche la durée de connexion et les débits en direct"
+                setShowBadge(false)
+                enableVibration(false)
+                setSound(null, null)
+            }
+            val nm = getSystemService(NotificationManager::class.java)
+            nm?.createNotificationChannel(channel)
+        }
+    }
+
+    private fun updateNotification(
+        step: String,
+        connected: Boolean = false,
+        connectedAt: Long = 0L,
+        downText: String = "",
+        upText: String = ""
+    ) {
+        try {
+            createNotificationChannel()
+            val contentIntent = PendingIntent.getActivity(
+                this,
+                0,
+                Intent(this, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+            val disconnectIntent = PendingIntent.getService(
+                this,
+                1,
+                Intent(this, NexaVpnService::class.java).apply {
+                    action = ACTION_STOP
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+            val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Notification.Builder(this, CHANNEL_ID)
+            } else {
+                @Suppress("DEPRECATION")
+                Notification.Builder(this)
+            }
+
+            val title = if (connected) "NEXA VPN • Protégé" else "NEXA VPN • Connexion"
+            val body = if (connected && downText.isNotEmpty()) "↓ $downText  •  ↑ $upText" else step
+
+            builder.setSmallIcon(R.drawable.ic_logo)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setContentIntent(contentIntent)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+
+            if (connected && connectedAt > 0L) {
+                builder.setUsesChronometer(true)
+                builder.setWhen(connectedAt)
+                builder.setShowWhen(true)
+            } else {
+                builder.setUsesChronometer(false)
+                builder.setShowWhen(false)
+            }
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT_WATCH) {
+                builder.addAction(
+                    Notification.Action.Builder(
+                        null,
+                        "Déconnecter",
+                        disconnectIntent
+                    ).build()
+                )
+            }
+
+            val notif = builder.build()
+            startForeground(NOTIF_ID, notif)
+        } catch (_: Throwable) {}
+    }
+
     // ------------------------------------------------------------------ démarrage
 
     private fun startVpn() {
@@ -75,10 +174,12 @@ class NexaVpnService : VpnService() {
 
         // Journal professionnel sans nom de serveur ni informations sensibles
         VpnState.addLog("Initialisation du service...")
+        updateNotification("Initialisation...")
 
         Thread {
             try {
                 VpnState.addLog("Démarrage du tunnel sécurisé...")
+                updateNotification("Démarrage du tunnel sécurisé...")
                 val t: Engine = when (session.type) {
                     "ssh" -> SshTunnel(TunnelConfig.from(session))
                     "vmess", "vless", "trojan", "vitora" -> XrayEngine(this, session)
@@ -90,12 +191,14 @@ class NexaVpnService : VpnService() {
                 tunnel = t
 
                 VpnState.addLog("Vérification de la connectivité...")
+                updateNotification("Vérification du réseau...")
                 val verified = checkTunnel(t.socksPort)
                 if (!verified) {
                     VpnState.addLog("Échec : le serveur distant ne répond pas")
                     throw IOException("Le serveur ne répond pas aux requêtes de validation.")
                 }
                 VpnState.addLog("Authentification validée")
+                updateNotification("Authentification validée")
 
                 // Le composant natif est d'abord testé dans un processus séparé
                 val nativeProblem = probeNative()
@@ -135,6 +238,7 @@ class NexaVpnService : VpnService() {
                 }
 
                 VpnState.addLog("Configuration de l'interface réseau...")
+                updateNotification("Configuration de l'interface VPN...")
                 val fd = builder.establish() ?: throw IllegalStateException("Permission VPN refusée")
                 pfd = fd
 
@@ -165,6 +269,7 @@ class NexaVpnService : VpnService() {
                 VpnState.connecting = false
                 VpnState.status = "Connecté"
                 VpnState.addLog("Protection active")
+                updateNotification("Connecté", connected = true, connectedAt = VpnState.connectedAt, downText = "0 B", upText = "0 B")
                 monitor(t)
             } catch (e: Throwable) {
                 try { stopVpn(friendly(e)) } catch (_: Throwable) {}
@@ -266,6 +371,13 @@ class NexaVpnService : VpnService() {
                 unsentBytes += (total - last).coerceAtLeast(0L)
                 last = total
                 VpnState.sessionBytes = total
+                updateNotification(
+                    "Connecté",
+                    connected = true,
+                    connectedAt = VpnState.connectedAt,
+                    downText = formatBytes(rx),
+                    upText = formatBytes(tx)
+                )
             }
             if (proxyMode && !nativeStarted) {
                 val total = ShareNet.bytes.get()
@@ -320,6 +432,11 @@ class NexaVpnService : VpnService() {
     private fun stopVpn(message: String) {
         if (stopping) return
         stopping = true
+        try {
+            stopForeground(true)
+            val nm = getSystemService(NotificationManager::class.java)
+            nm?.cancel(NOTIF_ID)
+        } catch (_: Throwable) {}
         CrashLog.setRunning(false)
         ShareNet.stop()
         if (nativeStarted) {
