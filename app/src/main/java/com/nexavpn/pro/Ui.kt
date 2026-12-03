@@ -398,7 +398,7 @@ private fun ActivationScreen(vm: AppViewModel) {
         // Contact Support rapide
         OutlinedButton(
             onClick = {
-                val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/"))
+                val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://chat.whatsapp.com/LgJPzCEhkI9Fby1vEIr42S?s=cl&p=a&mlu=4&ilr=4&iam=2"))
                 try { context.startActivity(intent) } catch (_: Throwable) {}
             },
             modifier = Modifier.fillMaxWidth().padding(top = 10.dp)
@@ -488,7 +488,7 @@ fun ContactScreen() {
             Spacer(Modifier.height(14.dp))
             OutlinedButton(
                 onClick = {
-                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/"))
+                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://chat.whatsapp.com/LgJPzCEhkI9Fby1vEIr42S?s=cl&p=a&mlu=4&ilr=4&iam=2"))
                     try { ctx.startActivity(intent) } catch (_: Throwable) {}
                 },
                 modifier = Modifier.fillMaxWidth()
