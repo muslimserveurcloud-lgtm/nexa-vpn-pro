@@ -10,10 +10,10 @@ android {
 
     defaultConfig {
         applicationId = "com.nexavpn.pro"
-        minSdk = 24
+        minSdk = 23
         targetSdk = 34
-        versionCode = 850 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1)
-        versionName = "0.8.5"
+        versionCode = 860 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1)
+        versionName = "0.8.6"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
@@ -22,12 +22,12 @@ android {
 
     signingConfigs {
         create("release") {
-            val ks = System.getenv("KEYSTORE_PATH")
-            if (ks != null && File(ks).exists()) {
-                storeFile = File(ks)
-                storePassword = System.getenv("KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("KEY_ALIAS")
-                keyPassword = System.getenv("KEY_PASSWORD")
+            val ksFile = rootProject.file("keystore/release.jks")
+            if (ksFile.exists()) {
+                storeFile = ksFile
+                storePassword = "nexavpn2026"
+                keyAlias = "nexavpn"
+                keyPassword = "nexavpn2026"
             }
         }
     }
@@ -35,13 +35,16 @@ android {
     buildTypes {
         debug {
             isDebuggable = false
+            val ksFile = rootProject.file("keystore/release.jks")
+            if (ksFile.exists()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
         release {
             isMinifyEnabled = false
-            signingConfig = if (System.getenv("KEYSTORE_PATH") != null) {
-                signingConfigs.getByName("release")
-            } else {
-                signingConfigs.getByName("debug")
+            val ksFile = rootProject.file("keystore/release.jks")
+            if (ksFile.exists()) {
+                signingConfig = signingConfigs.getByName("release")
             }
         }
     }
