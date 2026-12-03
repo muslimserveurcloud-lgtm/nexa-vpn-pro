@@ -477,12 +477,17 @@ fun ContactScreen() {
                         .border(1.dp, Color(0xFF25D366).copy(alpha = 0.45f), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("WA", color = Color(0xFF25D366), fontWeight = FontWeight.Black, fontSize = 16.sp)
+                    Icon(
+                        painter = androidx.compose.ui.res.painterResource(R.drawable.ic_whatsapp),
+                        contentDescription = "WhatsApp",
+                        tint = Color(0xFF25D366),
+                        modifier = Modifier.size(26.dp)
+                    )
                 }
                 Spacer(Modifier.width(14.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text("WhatsApp Support", color = TextC, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                    Text("Assistance directe par message WhatsApp", color = Muted, fontSize = 12.sp)
+                    Text("Rejoins notre groupe d'assistance WhatsApp", color = Muted, fontSize = 12.sp)
                 }
             }
             Spacer(Modifier.height(14.dp))
@@ -493,7 +498,14 @@ fun ContactScreen() {
                 },
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Ouvrir WhatsApp", color = Color(0xFF25D366), fontWeight = FontWeight.SemiBold)
+                Icon(
+                    painter = androidx.compose.ui.res.painterResource(R.drawable.ic_whatsapp),
+                    contentDescription = null,
+                    tint = Color(0xFF25D366),
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text("Rejoindre le groupe WhatsApp", color = Color(0xFF25D366), fontWeight = FontWeight.SemiBold)
             }
         }
 
@@ -508,7 +520,12 @@ fun ContactScreen() {
                         .border(1.dp, Color(0xFF229ED9).copy(alpha = 0.45f), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("TG", color = Color(0xFF229ED9), fontWeight = FontWeight.Black, fontSize = 16.sp)
+                    Icon(
+                        painter = androidx.compose.ui.res.painterResource(R.drawable.ic_telegram),
+                        contentDescription = "Telegram",
+                        tint = Color(0xFF229ED9),
+                        modifier = Modifier.size(26.dp)
+                    )
                 }
                 Spacer(Modifier.width(14.dp))
                 Column(modifier = Modifier.weight(1f)) {
@@ -524,7 +541,14 @@ fun ContactScreen() {
                 },
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Ouvrir Telegram", color = Color(0xFF229ED9), fontWeight = FontWeight.SemiBold)
+                Icon(
+                    painter = androidx.compose.ui.res.painterResource(R.drawable.ic_telegram),
+                    contentDescription = null,
+                    tint = Color(0xFF229ED9),
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text("Rejoindre le canal Telegram", color = Color(0xFF229ED9), fontWeight = FontWeight.SemiBold)
             }
         }
 
