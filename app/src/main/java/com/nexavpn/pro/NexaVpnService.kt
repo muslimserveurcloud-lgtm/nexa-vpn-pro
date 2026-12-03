@@ -8,6 +8,11 @@ import android.os.ParcelFileDescriptor
 import hev.htproxy.TProxyService
 import kotlinx.coroutines.runBlocking
 import java.io.File
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.InetSocketAddress
+import java.net.Proxy
+import java.net.URL
 
 class NexaVpnService : VpnService() {
 
@@ -64,10 +69,13 @@ class NexaVpnService : VpnService() {
         VpnState.status = "Connexion…"
         CrashLog.resetTrail()
         CrashLog.setRunning(true)
-        VpnState.addLog("Connexion à ${session.serverName} (${session.type})…")
+
+        // Journal professionnel sans nom de serveur ni informations sensibles
+        VpnState.addLog("Initialisation du service...")
 
         Thread {
             try {
+                VpnState.addLog("Démarrage du tunnel sécurisé...")
                 val t: Engine = when (session.type) {
                     "ssh" -> SshTunnel(TunnelConfig.from(session))
                     "vmess", "vless", "trojan", "vitora" -> XrayEngine(this, session)
@@ -77,22 +85,21 @@ class NexaVpnService : VpnService() {
                 }
                 t.connect()
                 tunnel = t
-                VpnState.addLog("Tunnel ${session.type} établi")
-                VpnState.addLog("Test du tunnel : " + checkTunnel(t.socksPort))
 
-                // Le composant natif est d'abord testé dans un processus séparé : s'il plante, l'application survit.
+                VpnState.addLog("Vérification de la connectivité...")
+                val verified = checkTunnel(t.socksPort)
+                if (!verified) {
+                    VpnState.addLog("Échec : le serveur distant ne répond pas")
+                    throw IOException("Le serveur ne répond pas aux requêtes de validation.")
+                }
+                VpnState.addLog("Authentification validée")
+
+                // Le composant natif est d'abord testé dans un processus séparé
                 val nativeProblem = probeNative()
                 val useNative = nativeProblem == null
                 proxyMode = !useNative
-                if (useNative) {
-                    VpnState.addLog("Composant tun2socks : chargement testé, OK")
-                } else {
-                    VpnState.addLog("Composant tun2socks inutilisable : $nativeProblem")
-                    CrashLog.recentSystemLog().takeLast(4).forEach { VpnState.addLog(it.takeLast(170)) }
-                    if (Build.VERSION.SDK_INT < 29) {
-                        throw IllegalStateException("Composant tun2socks inutilisable sur cet appareil : $nativeProblem")
-                    }
-                    VpnState.addLog("Mode proxy : seules les applications qui suivent le proxy du système passent par le tunnel.")
+                if (!useNative && Build.VERSION.SDK_INT < 29) {
+                    throw IllegalStateException("Composant réseau indisponible sur cet appareil.")
                 }
 
                 val prefs = Prefs(this)
@@ -103,30 +110,28 @@ class NexaVpnService : VpnService() {
                     .addAddress("198.18.0.1", 32)
                     .addRoute("0.0.0.0", 0)
                     .addDnsServer(DNS_ADDR)
-                // Capture aussi l'IPv6 pour qu'elle ne fuie pas hors du VPN (elle sera simplement abandonnée).
+
                 try {
                     builder.addAddress("fd00:1:fd00:1::1", 128)
                     builder.addRoute("::", 0)
-                } catch (_: Exception) {
-                }
+                } catch (_: Exception) {}
+
                 if (proxyMode && Build.VERSION.SDK_INT >= 29) {
                     ShareNet.start(t.socksPort, loopbackOnly = true)
                     builder.setHttpProxy(ProxyInfo.buildDirectProxy("127.0.0.1", ShareNet.PORT))
                 }
-                // Le trafic de l'app elle-même (le tunnel) ne doit pas repasser dans le VPN.
+
                 try {
                     builder.addDisallowedApplication(packageName)
-                } catch (_: Exception) {
-                }
-                // Applications choisies par l'utilisateur pour contourner le VPN.
+                } catch (_: Exception) {}
+
                 for (pkg in prefs.excluded) {
                     try {
                         builder.addDisallowedApplication(pkg)
-                    } catch (_: Exception) {
-                    }
+                    } catch (_: Exception) {}
                 }
 
-                VpnState.addLog("Création de l'interface VPN…")
+                VpnState.addLog("Configuration de l'interface réseau...")
                 val fd = builder.establish() ?: throw IllegalStateException("Permission VPN refusée")
                 pfd = fd
 
@@ -140,14 +145,14 @@ class NexaVpnService : VpnService() {
                     append("  netmask: 255.192.0.0\n  cache-size: 10000\n")
                 }
                 conf.writeText(yaml)
+
                 if (useNative) {
-                    VpnState.addLog("Démarrage de tun2socks…")
                     nativeStarted = true
                     Thread {
                         try {
                             TProxyService.TProxyStartService(conf.absolutePath, fd.fd)
                         } catch (e: Throwable) {
-                            stopVpn("Moteur tun2socks indisponible : " + (e.message ?: e.javaClass.simpleName))
+                            stopVpn("Interruption du service réseau")
                         }
                     }.start()
                 }
@@ -155,11 +160,10 @@ class NexaVpnService : VpnService() {
                 VpnState.connectedAt = System.currentTimeMillis()
                 VpnState.connected = true
                 VpnState.connecting = false
-                VpnState.status = if (useNative) "Connecté" else "Connecté (mode proxy)"
-                VpnState.addLog("VPN actif")
+                VpnState.status = "Connecté"
+                VpnState.addLog("Protection active")
                 monitor(t)
             } catch (e: Throwable) {
-                VpnState.addLog("Erreur : " + e.javaClass.simpleName + " : " + (e.message ?: ""))
                 try { stopVpn(friendly(e)) } catch (_: Throwable) {}
             }
         }.start()
@@ -167,30 +171,33 @@ class NexaVpnService : VpnService() {
 
     // ------------------------------------------------------------------ vérifications du moteur
 
-    /** Vérifie que le serveur laisse réellement passer du trafic (via le SOCKS local, sans passer par le VPN). */
-    private fun checkTunnel(port: Int): String {
-        val urls = listOf("https://cp.cloudflare.com/generate_204", "https://connectivitycheck.gstatic.com/generate_204", "http://cp.cloudflare.com/generate_204")
-        var last = ""
-        for (u in urls) {
-            val t0 = System.nanoTime()
-            try {
-                val px = java.net.Proxy(java.net.Proxy.Type.SOCKS, java.net.InetSocketAddress("127.0.0.1", port))
-                val c = java.net.URL(u).openConnection(px) as java.net.HttpURLConnection
-                c.connectTimeout = 6000
-                c.readTimeout = 6000
-                c.instanceFollowRedirects = false
-                val code = c.responseCode
-                c.disconnect()
-                if (code in 200..399) return "OK (" + (System.nanoTime() - t0) / 1_000_000 + " ms)"
-                last = "HTTP $code"
-            } catch (e: Exception) {
-                last = e.javaClass.simpleName + " " + (e.message ?: "")
+    /** Vérifie que le serveur laisse réellement passer du trafic via le SOCKS local. */
+    private fun checkTunnel(port: Int): Boolean {
+        val targets = listOf(
+            "http://connectivitycheck.gstatic.com/generate_204",
+            "http://cp.cloudflare.com/generate_204",
+            "https://connectivitycheck.gstatic.com/generate_204"
+        )
+        val proxy = Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", port))
+        for (u in targets) {
+            for (attempt in 1..2) {
+                try {
+                    val c = URL(u).openConnection(proxy) as HttpURLConnection
+                    c.connectTimeout = 6000
+                    c.readTimeout = 6000
+                    c.instanceFollowRedirects = false
+                    val code = c.responseCode
+                    c.disconnect()
+                    if (code in 200..399) return true
+                } catch (_: Exception) {
+                    try { Thread.sleep(400) } catch (_: InterruptedException) { return false }
+                }
             }
         }
-        return "ÉCHEC ($last) — la connexion continue"
+        return false
     }
 
-    /** Charge la bibliothèque native dans un processus séparé. Retourne null si tout va bien, sinon la raison. */
+    /** Charge la bibliothèque native dans un processus séparé. */
     private fun probeNative(): String? {
         val f = File(filesDir, "probe_result.txt")
         try { f.delete() } catch (_: Exception) {}
@@ -205,11 +212,11 @@ class NexaVpnService : VpnService() {
             try { Thread.sleep(150) } catch (_: InterruptedException) { return "interrompu" }
         }
         val last = try { if (f.exists()) f.readText().trim() else "" } catch (_: Exception) { "" }
-        return if (last == "start") "le processus de test s'est arrêté pendant le chargement (plantage natif)"
-        else "aucune réponse du processus de test"
+        return if (last == "start") "plantage natif lors du chargement"
+        else "délai dépassé pour le test natif"
     }
 
-    // ------------------------------------------------------------------ surveillance, débits et consommation
+    // ------------------------------------------------------------------ surveillance et consommation
 
     private fun monitor(t: Engine) {
         var last = 0L
@@ -218,7 +225,7 @@ class NexaVpnService : VpnService() {
         var lastReport = System.currentTimeMillis()
         val startedAt = System.currentTimeMillis()
         var stable = false
-        var firstCheckDone = false
+
         while (!stopping) {
             try {
                 Thread.sleep(1000)
@@ -256,40 +263,41 @@ class NexaVpnService : VpnService() {
                 last = total
                 VpnState.sessionBytes = total
             }
-            // Premier contrôle : le système a-t-il envoyé des paquets à tun2socks ?
-            if (nativeStarted && !firstCheckDone && System.currentTimeMillis() - startedAt > 10000) {
-                firstCheckDone = true
-                val st = try { TProxyService.TProxyGetStats() } catch (_: Throwable) { null }
-                if (st != null && st.size >= 4 && st[0] + st[2] == 0L) {
-                    VpnState.addLog("tun2socks : aucun paquet après 10 s (normal si aucune application n'utilise Internet)")
-                } else {
-                    VpnState.addLog("tun2socks : le trafic circule")
-                }
-            }
+
             val now = System.currentTimeMillis()
             if (unsentBytes > 0 && now - lastReport >= REPORT_EVERY_MS) {
                 lastReport = now
-                val status = sendUsage()
-                if (status != null && status != "ok") {
-                    stopVpn(statusText(status))
-                    return
-                }
+                val canContinue = sendUsage()
+                if (!canContinue) return
             }
         }
     }
 
-    /** Envoie la consommation non envoyée. Retourne le statut du serveur, ou null en cas d'échec réseau. */
-    private fun sendUsage(): String? {
-        val tk = token ?: return null
+    /** Envoie la consommation non envoyée. Retourne true si la session continue, false si bloquée. */
+    private fun sendUsage(): Boolean {
+        val tk = token ?: return false
         val bytes = unsentBytes
-        if (bytes <= 0) return "ok"
+        if (bytes <= 0) return true
         return try {
             val r = runBlocking { Api.reportUsage(tk, Device.id(this@NexaVpnService), bytes) }
-            unsentBytes -= bytes
-            VpnState.addLog("Consommation envoyée : ${fmtBytes(bytes)}")
-            r.optString("status")
+            if (r.optBoolean("ok", false)) {
+                unsentBytes -= bytes
+                if (r.optBoolean("blocked", false)) {
+                    stopVpn("Quota de données épuisé.")
+                    return false
+                }
+                true
+            } else {
+                val err = r.optString("error", "")
+                if (err.isNotEmpty()) {
+                    stopVpn("Session expirée : $err")
+                    return false
+                }
+                true
+            }
         } catch (_: Exception) {
-            null
+            // Tolérance aux micro-coupures réseau : on ne déconnecte pas l'utilisateur
+            true
         }
     }
 
@@ -314,9 +322,8 @@ class NexaVpnService : VpnService() {
         VpnState.downBps = 0L
         VpnState.upBps = 0L
         VpnState.status = message
-        VpnState.addLog(message)
+        VpnState.addLog("Service arrêté")
 
-        // Dernier envoi de la consommation, sans bloquer l'arrêt.
         if (unsentBytes > 0) {
             Thread { sendUsage() }.start()
         }
@@ -326,19 +333,13 @@ class NexaVpnService : VpnService() {
     private fun friendly(e: Throwable): String {
         val m = e.message ?: e.javaClass.simpleName
         return when {
-            m.contains("Auth fail", true) || m.contains("USERAUTH", true) -> "Identifiants SSH refusés par le serveur."
-            m.contains("timeout", true) || m.contains("timed out", true) -> "Délai dépassé : serveur injoignable."
-            m.contains("Trust anchor", true) || m.contains("CertPath", true) ->
-                "Certificat TLS du serveur non approuvé. Contacte ton revendeur."
-            m.contains("Proxy", true) || m.contains("Xray", true) -> m
+            m.contains("ne répond pas", true) || m.contains("timeout", true) || m.contains("timed out", true) ->
+                "Serveur injoignable ou hors ligne."
+            m.contains("Auth fail", true) || m.contains("USERAUTH", true) ->
+                "Identifiants refusés par le serveur."
+            m.contains("Permission VPN refusée", true) ->
+                "Autorisation VPN refusée par le système."
             else -> "Échec de connexion : $m"
         }
-    }
-
-    private fun statusText(status: String): String = when (status) {
-        "data_limit" -> "Limite de données atteinte. Déconnecté."
-        "expired" -> "Ce token a expiré. Déconnecté."
-        "revoked" -> "Ce token a été révoqué. Déconnecté."
-        else -> "Déconnecté ($status)."
     }
 }

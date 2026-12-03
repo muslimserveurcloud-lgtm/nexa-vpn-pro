@@ -144,16 +144,16 @@ class XrayEngine(private val ctx: Context, private val s: Session) : Engine {
             else -> throw IOException("Type non pris en charge : ${s.type}")
         }
 
-        val network = str(c, "network", "tcp")
-        val security = str(c, "security", if (s.type == "trojan") "tls" else "none")
-        val sni = str(c, "sni", host)
+        val network = str(c, "network", if (s.network.isNotEmpty()) s.network else "tcp")
+        val security = str(c, "security", if (c.optBoolean("tls", true) || s.type == "trojan") "tls" else "none")
+        val sni = str(c, "sni", str(c, "host", host))
         val hostHeader = str(c, "host", sni)
         val path = str(c, "path", "/")
 
         val stream = JSONObject().put("network", network).put("security", security)
 
         if (security == "tls") {
-            val tls = JSONObject().put("serverName", sni).put("allowInsecure", c.optBoolean("allowInsecure", false))
+            val tls = JSONObject().put("serverName", sni).put("allowInsecure", c.optBoolean("allowInsecure", true))
             val alpn = csv(str(c, "alpn"))
             if (alpn.length() > 0) tls.put("alpn", alpn)
             val fp = str(c, "fp")

@@ -1,5 +1,6 @@
 package com.nexavpn.pro
 
+import android.net.Uri
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -10,7 +11,7 @@ import java.util.TimeZone
 data class Session(val token: String, val raw: JSONObject, var selectedServerIndex: Int = 0) {
     val servers: JSONArray get() = raw.optJSONArray("servers") ?: JSONArray()
 
-    private val currentServer: JSONObject
+    val currentServer: JSONObject
         get() = servers.optJSONObject(selectedServerIndex)
             ?: (if (servers.length() > 0) servers.getJSONObject(0) else raw.optJSONObject("server") ?: JSONObject())
 
@@ -19,16 +20,53 @@ data class Session(val token: String, val raw: JSONObject, var selectedServerInd
     val host: String get() = currentServer.optString("host", "127.0.0.1")
     val port: Int get() = currentServer.optInt("port", 443)
     val country: String get() = if (currentServer.isNull("country")) "" else currentServer.getString("country")
-    val network: String get() = currentServer.optString("network", "")
+    val network: String get() = config.optString("network", currentServer.optString("network", ""))
 
     val config: JSONObject
         get() {
-            val c = currentServer.opt("config")
-            return when (c) {
-                is JSONObject -> c
-                is String -> try { JSONObject(c) } catch (_: Exception) { JSONObject() }
-                else -> currentServer.optJSONObject("config") ?: JSONObject()
+            val obj = JSONObject()
+
+            // 1. Lire directement les colonnes de la table servers
+            val directKeys = listOf("sni", "path", "network", "tls", "payload", "proxy", "security", "alpn", "fp", "flow", "cipher", "alterId")
+            for (k in directKeys) {
+                if (!currentServer.isNull(k)) {
+                    obj.put(k, currentServer.get(k))
+                }
             }
+
+            // 2. Parser raw_config si présent (ex: trojan://pass@host:port?type=ws&security=tls&path=/trojan&host=sni#name)
+            val rawCfg = currentServer.optString("raw_config", "").trim()
+            if (rawCfg.isNotEmpty()) {
+                try {
+                    val uri = Uri.parse(rawCfg)
+                    for (q in uri.queryParameterNames) {
+                        uri.getQueryParameter(q)?.let { obj.put(q, it) }
+                    }
+                    if (obj.has("type") && !obj.has("network")) {
+                        obj.put("network", obj.getString("type"))
+                    }
+                    if (obj.has("sni") && !obj.has("host")) {
+                        obj.put("host", obj.getString("sni"))
+                    }
+                } catch (_: Exception) {}
+            }
+
+            // 3. Fusionner un éventuel sous-objet config
+            val sub = currentServer.opt("config")
+            val subObj = when (sub) {
+                is JSONObject -> sub
+                is String -> try { JSONObject(sub) } catch (_: Exception) { null }
+                else -> null
+            }
+            if (subObj != null) {
+                val it = subObj.keys()
+                while (it.hasNext()) {
+                    val k = it.next()
+                    obj.put(k, subObj.get(k))
+                }
+            }
+
+            return obj
         }
 
     val credentials: JSONObject
@@ -37,6 +75,20 @@ data class Session(val token: String, val raw: JSONObject, var selectedServerInd
             if (!currentServer.isNull("username")) obj.put("username", currentServer.getString("username"))
             if (!currentServer.isNull("password")) obj.put("password", currentServer.getString("password"))
             if (!currentServer.isNull("uuid")) obj.put("uuid", currentServer.getString("uuid"))
+
+            // Récupérer le mot de passe depuis raw_config si absent
+            val rawCfg = currentServer.optString("raw_config", "").trim()
+            if (rawCfg.isNotEmpty() && obj.optString("password").isEmpty() && obj.optString("uuid").isEmpty()) {
+                try {
+                    val uri = Uri.parse(rawCfg)
+                    val userInfo = uri.userInfo
+                    if (!userInfo.isNullOrEmpty()) {
+                        obj.put("password", userInfo)
+                        obj.put("uuid", userInfo)
+                    }
+                } catch (_: Exception) {}
+            }
+
             val cred = currentServer.optJSONObject("credentials")
             if (cred != null) {
                 val keys = cred.keys()

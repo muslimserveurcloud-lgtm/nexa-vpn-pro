@@ -519,7 +519,7 @@ fun ContactScreen() {
             Spacer(Modifier.height(14.dp))
             OutlinedButton(
                 onClick = {
-                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/"))
+                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/nexavpn237"))
                     try { ctx.startActivity(intent) } catch (_: Throwable) {}
                 },
                 modifier = Modifier.fillMaxWidth()
