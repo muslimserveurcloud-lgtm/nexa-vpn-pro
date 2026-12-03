@@ -296,8 +296,7 @@ class NexaVpnService : VpnService() {
                     // createUnresolved délègue la résolution DNS au tunnel distant (crucial quand la SIM locale n'a pas de crédit)
                     s.connect(InetSocketAddress.createUnresolved(host, 80), 5000)
                     val out = s.getOutputStream()
-                    val req = "GET /generate_204 HTTP/1.1\r\nHost: $host\r\nUser-Agent: curl/7.88.1\r\nConnection: close\r\n\r
-"
+                    val req = "GET /generate_204 HTTP/1.1\r\nHost: " + host + "\r\nConnection: close\r\n\r\n"
                     out.write(req.toByteArray(Charsets.US_ASCII))
                     out.flush()
                     val reader = BufferedReader(InputStreamReader(s.getInputStream(), Charsets.US_ASCII))
