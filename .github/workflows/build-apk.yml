@@ -76,7 +76,7 @@ jobs:
           "$ANDROID_HOME/ndk/26.3.11579264/ndk-build" \
             NDK_LIBS_OUT="$GITHUB_WORKSPACE/app/src/main/jniLibs" \
             APP_ABI="arm64-v8a armeabi-v7a x86_64" \
-            APP_PLATFORM=android-24
+            APP_PLATFORM=android-23
           ls -R "$GITHUB_WORKSPACE/app/src/main/jniLibs"
 
       # Noyau Xray natif (VLESS, VMess, Trojan) pour arm64-v8a, armeabi-v7a et x86_64
@@ -101,32 +101,11 @@ jobs:
         with:
           gradle-version: "8.9"
 
-      - name: Préparer la clé de signature
-        env:
-          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+      - name: Compiler l'APK Release avec clé permanente
         run: |
-          if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
-            echo "KEYSTORE_PATH=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
-            echo "A_SIGN=true" >> "$GITHUB_ENV"
-          else
-            echo "KEYSTORE_B64 non configuré : compilation debug avec clé standard"
-            echo "A_SIGN=false" >> "$GITHUB_ENV"
-          fi
+          gradle assembleRelease --no-daemon --stacktrace
 
-      - name: Compiler l'APK
-        env:
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: |
-          if [ "$A_SIGN" = "true" ]; then
-            gradle assembleRelease --no-daemon --stacktrace
-          else
-            gradle assembleDebug --no-daemon --stacktrace
-          fi
-
-      - name: Vérifier la signature
+      - name: Vérifier la signature de l'APK
         run: |
           for f in app/build/outputs/apk/*/*.apk; do
             "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs "$f" || true
@@ -142,9 +121,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           APK="$(ls app/build/outputs/apk/*/*.apk | head -n 1)"
-          NAME="NexaVpnPro-v0.8.5-build${{ github.run_number }}.apk"
+          NAME="NexaVpnPro-v0.8.6-build${{ github.run_number }}.apk"
           cp "$APK" "$NAME"
-          gh release create "v0.8.5" "$NAME" \
-            --title "NEXA VPN PRO v0.8.5" \
-            --notes "🛡️ **NEXA VPN PRO v0.8.5** — Refonte complète originale Muslim Tech Dev : splash screen au démarrage (Muslim Tech Dev, logo central, veuillez patienter), onglet dédié « Nous contacter » (WhatsApp et Telegram), cockpit central Cyber Shield et fiabilisation native JNI." \
-            --latest || gh release upload "v0.8.5" "$NAME" --clobber
+          gh release create "v0.8.6" "$NAME" \
+            --title "NEXA VPN PRO v0.8.6" \
+            --notes "🛡️ **NEXA VPN PRO v0.8.6** — Clé de signature permanente release intégrée (mises à jour directes sans désinstaller), compatibilité Android 6.0+ (API 23+) et support ARM 32-bit (armeabi-v7a)." \
+            --latest || gh release upload "v0.8.6" "$NAME" --clobber
