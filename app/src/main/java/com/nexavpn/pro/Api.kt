@@ -50,6 +50,23 @@ object Api {
         Act.NetErr(e.message ?: "Erreur de connexion réseau")
     }
 
+    /** Liste publique des serveurs gratuits (sans token). */
+    suspend fun freeServers(): org.json.JSONArray = withContext(Dispatchers.IO) {
+        val c = URL("${Config.PORTAL_URL}/api/public/free-servers").openConnection() as HttpURLConnection
+        try {
+            c.connectTimeout = 15000
+            c.readTimeout = 20000
+            val code = c.responseCode
+            val text = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
+            if (code !in 200..299) throw IOException("HTTP $code")
+            val o = JSONObject(text)
+            if (!o.optBoolean("ok", false)) throw IOException(o.optString("error", "Liste indisponible"))
+            o.optJSONArray("servers") ?: org.json.JSONArray()
+        } finally {
+            c.disconnect()
+        }
+    }
+
     suspend fun reportUsage(token: String, deviceId: String, bytes: Long): JSONObject = rpc(
         "report_usage",
         JSONObject().put("p_code", token.trim()).put("p_device_id", deviceId.trim()).put("p_bytes", bytes)

@@ -408,6 +408,43 @@ private fun ActivationScreen(vm: AppViewModel) {
             Text("Nous contacter (WhatsApp / Telegram)", color = Accent)
         }
 
+        // Serveurs gratuits (sans token)
+        PanelCard(modifier = Modifier.padding(top = 14.dp)) {
+            Text("Serveurs gratuits", color = TextC, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Text("Connecte-toi sans token, avec une limite de données par jour.", color = Muted, fontSize = 12.sp)
+            if (vm.freeServers.isEmpty()) {
+                OutlinedButton(
+                    onClick = { vm.loadFreeServers() },
+                    enabled = !vm.freeLoading,
+                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp)
+                ) { Text(if (vm.freeLoading) "Chargement..." else "Voir les serveurs gratuits", color = Brand) }
+            }
+            vm.freeServers.forEach { sv ->
+                val lim = sv.optLong("daily_limit_bytes", 0L)
+                val op = if (sv.isNull("sim_operator")) "" else sv.optString("sim_operator", "")
+                val country = if (sv.isNull("country")) "" else sv.optString("country", "")
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .border(1.dp, Brand.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                        .clickable { vm.useFreeServer(sv) }
+                        .padding(12.dp)
+                ) {
+                    Text(sv.optString("name", "Serveur gratuit"), color = TextC, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        listOf(country, op, sv.optString("protocol", "").uppercase()).filter { it.isNotBlank() }.joinToString(" · "),
+                        color = Muted, fontSize = 12.sp
+                    )
+                    Text(
+                        if (lim > 0) "Limite : ${fmtBytes(lim)} / jour" else "Sans limite journalière",
+                        color = Accent, fontSize = 12.sp
+                    )
+                }
+            }
+        }
+
         Spacer(Modifier.height(8.dp))
         val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) vm.importUri(uri)

@@ -27,6 +27,39 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private var fromImport = false
 
+    /** Serveurs gratuits disponibles sans token. */
+    var freeServers by mutableStateOf<List<org.json.JSONObject>>(emptyList())
+        private set
+    var freeLoading by mutableStateOf(false)
+        private set
+
+    fun loadFreeServers() {
+        viewModelScope.launch {
+            freeLoading = true
+            message = null
+            try {
+                val arr = Api.freeServers()
+                freeServers = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+                if (freeServers.isEmpty()) message = "Aucun serveur gratuit disponible pour le moment."
+            } catch (e: Exception) {
+                message = "Impossible de charger les serveurs gratuits. Vérifie ton réseau."
+            }
+            freeLoading = false
+        }
+    }
+
+    /** Utilise un serveur gratuit : crée une session locale sans token. */
+    fun useFreeServer(server: org.json.JSONObject) {
+        val raw = org.json.JSONObject()
+            .put("free", true)
+            .put("servers", org.json.JSONArray().put(server))
+            .put("daily_limit_bytes", server.optLong("daily_limit_bytes", 0L))
+        val s = Session(FreeQuota.FREE_TOKEN, raw)
+        store.save(s)
+        session = s
+        message = null
+    }
+
     fun submit(token: String) {
         val t = token.trim()
         if (t.isEmpty()) {
@@ -37,7 +70,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun refresh() {
-        session?.let { activate(it.token) }
+        session?.let { if (it.token != FreeQuota.FREE_TOKEN) activate(it.token) }
     }
 
     fun logout() {

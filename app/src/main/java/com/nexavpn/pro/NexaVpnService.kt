@@ -27,7 +27,7 @@ class NexaVpnService : VpnService() {
         const val ACTION_START = "com.muslim.vpnpro.START"
         const val ACTION_STOP = "com.muslim.vpnpro.STOP"
         private const val DNS_ADDR = "198.18.0.2"
-        private const val REPORT_EVERY_MS = 30_000L
+        private const val REPORT_EVERY_MS = 10_000L
         private const val NOTIF_ID = 2026
         private const val CHANNEL_ID = "nexa_vpn_status"
 
@@ -47,6 +47,8 @@ class NexaVpnService : VpnService() {
     @Volatile private var proxyMode = false
     @Volatile private var unsentBytes = 0L
     @Volatile private var token: String? = null
+    @Volatile private var freeServerId: String = ""
+    @Volatile private var freeLimit: Long = 0L
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
@@ -162,6 +164,13 @@ class NexaVpnService : VpnService() {
             return
         }
         token = session.token
+        freeServerId = session.currentServer.optString("id", "free")
+        freeLimit = session.currentServer.optLong("daily_limit_bytes", 0L)
+        if (session.token == FreeQuota.FREE_TOKEN && freeLimit > 0 && FreeQuota.used(this, freeServerId) >= freeLimit) {
+            VpnState.status = "Quota gratuit du jour atteint. Reviens demain ou active un token."
+            stopSelf()
+            return
+        }
         stopping = false
         unsentBytes = 0L
         VpnState.sessionBytes = 0L
@@ -402,6 +411,15 @@ class NexaVpnService : VpnService() {
         val tk = token ?: return false
         val bytes = unsentBytes
         if (bytes <= 0) return true
+        if (tk == FreeQuota.FREE_TOKEN) {
+            unsentBytes -= bytes
+            val total = FreeQuota.add(this, freeServerId, bytes)
+            if (freeLimit > 0 && total >= freeLimit) {
+                stopVpn("Quota gratuit du jour atteint.")
+                return false
+            }
+            return true
+        }
         return try {
             val r = runBlocking { Api.reportUsage(tk, Device.id(this@NexaVpnService), bytes) }
             if (r.optBoolean("ok", false)) {
