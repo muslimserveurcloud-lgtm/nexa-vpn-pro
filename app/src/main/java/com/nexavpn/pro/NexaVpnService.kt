@@ -281,7 +281,9 @@ class NexaVpnService : VpnService() {
                 updateNotification("Connecté", connected = true, connectedAt = VpnState.connectedAt, downText = "0 B", upText = "0 B")
                 monitor(t)
             } catch (e: Throwable) {
-                try { stopVpn(friendly(e)) } catch (_: Throwable) {}
+                val reason = friendly(e)
+                VpnState.addLog("Erreur : $reason")
+                try { stopVpn(reason) } catch (_: Throwable) {}
             }
         }.start()
     }
