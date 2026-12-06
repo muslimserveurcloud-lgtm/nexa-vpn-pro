@@ -51,13 +51,16 @@ object Api {
     }
 
     /** Liste publique des serveurs gratuits (sans token). */
-    suspend fun freeServers(): org.json.JSONArray = withContext(Dispatchers.IO) {
+    suspend fun freeServers(accessToken: String): org.json.JSONArray = withContext(Dispatchers.IO) {
         val c = URL("${Config.PORTAL_URL}/api/public/free-servers").openConnection() as HttpURLConnection
         try {
+            c.setRequestProperty("Authorization", "Bearer $accessToken")
             c.connectTimeout = 15000
             c.readTimeout = 20000
             val code = c.responseCode
             val text = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
+            if (code == 401) throw IOException("sign_in_required")
+            if (code == 403) throw IOException("approval_required")
             if (code !in 200..299) throw IOException("HTTP $code")
             val o = JSONObject(text)
             if (!o.optBoolean("ok", false)) throw IOException(o.optString("error", "Liste indisponible"))

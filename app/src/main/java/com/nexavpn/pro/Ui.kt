@@ -322,7 +322,11 @@ fun AppRoot(vm: AppViewModel = viewModel()) {
             SplashScreen(onFinished = { splashDone = true })
         } else {
             val s = vm.session
-            if (s == null) ActivationScreen(vm) else MainShell(vm, s)
+            when {
+                vm.account == null -> AuthScreen(vm)
+                s == null -> ActivationScreen(vm)
+                else -> MainShell(vm, s)
+            }
         }
     }
 }
@@ -408,11 +412,13 @@ private fun ActivationScreen(vm: AppViewModel) {
             Text("Nous contacter (WhatsApp / Telegram)", color = Accent)
         }
 
-        // Serveurs gratuits (sans token)
+        AccountStatusCard(vm)
+
+        // Serveurs gratuits (compte validé par l'admin)
         PanelCard(modifier = Modifier.padding(top = 14.dp)) {
             Text("Serveurs gratuits", color = TextC, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            Text("Connecte-toi sans token, avec une limite de données par jour.", color = Muted, fontSize = 12.sp)
-            if (vm.freeServers.isEmpty()) {
+            Text("Sans token, avec une limite de données par jour. Compte validé requis.", color = Muted, fontSize = 12.sp)
+            if (vm.freeServers.isEmpty() && vm.accountStatus?.canAccessFree == true) {
                 OutlinedButton(
                     onClick = { vm.loadFreeServers() },
                     enabled = !vm.freeLoading,

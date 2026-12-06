@@ -33,16 +33,128 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var freeLoading by mutableStateOf(false)
         private set
 
+    // ---------- Compte utilisateur ----------
+    private val accounts = AccountStore(app)
+    var account by mutableStateOf(accounts.load())
+        private set
+    var accountStatus by mutableStateOf<AccountStatus?>(null)
+        private set
+    var authBusy by mutableStateOf(false)
+        private set
+    var authMessage by mutableStateOf<String?>(null)
+        private set
+    var authInfo by mutableStateOf<String?>(null)
+        private set
+
+    init {
+        if (account != null) checkStatus()
+    }
+
+    private suspend fun freshAccount(): Account? {
+        val a = account ?: return null
+        if (a.expiresAt - 60 > System.currentTimeMillis() / 1000) return a
+        return try {
+            val n = Auth.refresh(a); accounts.save(n); account = n; n
+        } catch (e: Exception) {
+            if (e is AuthException) signOutAccount()
+            null
+        }
+    }
+
+    fun clearAuthMessages() { authMessage = null; authInfo = null }
+
+    fun signUp(first: String, last: String, email: String, pass: String, pass2: String, country: String?) {
+        val f = first.trim(); val l = last.trim(); val e = email.trim().lowercase()
+        authMessage = when {
+            f.isEmpty() || l.isEmpty() -> "Saisis ton nom et ton prénom."
+            !android.util.Patterns.EMAIL_ADDRESS.matcher(e).matches() -> "Adresse email invalide."
+            pass.length < 8 -> "Mot de passe : 8 caractères minimum."
+            pass != pass2 -> "Les deux mots de passe ne correspondent pas."
+            country == null -> "Sélectionne ton pays."
+            else -> null
+        }
+        if (authMessage != null) return
+        viewModelScope.launch {
+            authBusy = true; authInfo = null
+            try {
+                val a = Auth.signUp(f, l, e, pass, country!!)
+                if (a != null) {
+                    accounts.save(a); account = a
+                    toast("Bienvenue $f ! Muslim Tech Dev te souhaite la bienvenue.")
+                    checkStatus()
+                } else {
+                    authInfo = "Compte créé ! Confirme ton email, puis connecte-toi."
+                }
+            } catch (ex: AuthException) { authMessage = ex.message }
+            catch (ex: Exception) { authMessage = "Connexion impossible. Vérifie ton réseau." }
+            authBusy = false
+        }
+    }
+
+    fun signIn(email: String, pass: String) {
+        val e = email.trim().lowercase()
+        if (e.isEmpty() || pass.isEmpty()) { authMessage = "Saisis ton email et ton mot de passe."; return }
+        viewModelScope.launch {
+            authBusy = true; authMessage = null; authInfo = null
+            try {
+                val a = Auth.signIn(e, pass)
+                accounts.save(a); account = a
+                checkStatus()
+            } catch (ex: AuthException) { authMessage = ex.message }
+            catch (ex: Exception) { authMessage = "Connexion impossible. Vérifie ton réseau." }
+            authBusy = false
+        }
+    }
+
+    fun recover(email: String) {
+        val e = email.trim().lowercase()
+        if (!android.util.Patterns.EMAIL_ADDRESS.matcher(e).matches()) { authMessage = "Saisis l'email de ton compte."; return }
+        viewModelScope.launch {
+            authBusy = true; authMessage = null; authInfo = null
+            try {
+                Auth.recover(e)
+                authInfo = "Si un compte existe pour cet email, un lien de réinitialisation vient d'être envoyé."
+            } catch (ex: AuthException) { authMessage = ex.message }
+            catch (ex: Exception) { authMessage = "Connexion impossible. Vérifie ton réseau." }
+            authBusy = false
+        }
+    }
+
+    fun checkStatus() {
+        viewModelScope.launch {
+            val a = freshAccount() ?: return@launch
+            try {
+                accountStatus = Auth.status(a)
+            } catch (ex: AuthException) {
+                if (ex.message == "session_expired") signOutAccount()
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun signOutAccount() {
+        accounts.clear(); account = null; accountStatus = null; freeServers = emptyList()
+    }
+
     fun loadFreeServers() {
         viewModelScope.launch {
             freeLoading = true
             message = null
             try {
-                val arr = Api.freeServers()
-                freeServers = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
-                if (freeServers.isEmpty()) message = "Aucun serveur gratuit disponible pour le moment."
+                val a = freshAccount()
+                if (a == null) {
+                    message = "Connecte-toi à ton compte pour voir les serveurs gratuits."
+                } else {
+                    val arr = Api.freeServers(a.access)
+                    freeServers = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+                    if (freeServers.isEmpty()) message = "Aucun serveur gratuit disponible pour le moment."
+                }
             } catch (e: Exception) {
-                message = "Impossible de charger les serveurs gratuits. Vérifie ton réseau."
+                message = when (e.message) {
+                    "approval_required" -> "Ton compte attend la validation de l'administrateur."
+                    "sign_in_required" -> { signOutAccount(); "Session expirée, reconnecte-toi." }
+                    else -> "Impossible de charger les serveurs gratuits. Vérifie ton réseau."
+                }
+                if (e.message == "approval_required") checkStatus()
             }
             freeLoading = false
         }

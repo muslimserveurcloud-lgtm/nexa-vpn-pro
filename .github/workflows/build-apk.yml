@@ -121,9 +121,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           APK="$(ls app/build/outputs/apk/*/*.apk | head -n 1)"
-          NAME="NexaVpnPro-v0.8.7-build${{ github.run_number }}.apk"
+          NAME="NexaVpnPro-v0.8.9-build${{ github.run_number }}.apk"
           cp "$APK" "$NAME"
-          gh release create "v0.8.7" "$NAME" \
-            --title "NEXA VPN PRO v0.8.7" \
-            --notes "🛡️ **NEXA VPN PRO v0.8.7** — Journal professionnel épuré par étapes sans infos sensibles, validation stricte du tunnel (aucune fausse connexion), support complet Trojan WebSocket/TLS et lien Telegram @nexavpn237." \
-            --latest || gh release upload "v0.8.7" "$NAME" --clobber
+          gh release create "v0.8.9" "$NAME" \
+            --title "NEXA VPN PRO v0.8.9" \
+            --notes "🛡️ **NEXA VPN PRO v0.8.9** — Inscription (prénom, nom, email, pays avec drapeaux), connexion, mot de passe oublié, et serveurs gratuits réservés aux comptes validés par l'administrateur." \
+            --latest || gh release upload "v0.8.9" "$NAME" --clobber
