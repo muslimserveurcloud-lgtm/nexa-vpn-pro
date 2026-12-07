@@ -322,17 +322,18 @@ fun AppRoot(vm: AppViewModel = viewModel()) {
             SplashScreen(onFinished = { splashDone = true })
         } else {
             val s = vm.session
+            var showTrial by remember { mutableStateOf(vm.trial != null) }
             when {
-                vm.account == null -> AuthScreen(vm)
-                s == null -> ActivationScreen(vm)
-                else -> MainShell(vm, s)
+                s != null -> MainShell(vm, s)
+                showTrial -> TrialScreen(vm, onBack = { showTrial = false })
+                else -> ActivationScreen(vm, onTrial = { showTrial = true })
             }
         }
     }
 }
 
 @Composable
-private fun ActivationScreen(vm: AppViewModel) {
+private fun ActivationScreen(vm: AppViewModel, onTrial: () -> Unit) {
     var token by remember { mutableStateOf("") }
     val context = LocalContext.current
     Column(
@@ -369,6 +370,10 @@ private fun ActivationScreen(vm: AppViewModel) {
         DeviceIdCard(vm.deviceId)
         Spacer(Modifier.height(14.dp))
         PanelCard {
+            Text(
+                "Active ton token avec une connexion normale (données mobiles), sans VPN : c'est la consigne de l'administrateur.",
+                color = Muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp)
+            )
             OutlinedTextField(
                 value = token,
                 onValueChange = { token = it },
@@ -377,6 +382,13 @@ private fun ActivationScreen(vm: AppViewModel) {
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
                 modifier = Modifier.fillMaxWidth()
             )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp).clickable { vm.noMobileData = !vm.noMobileData }
+            ) {
+                androidx.compose.material3.Checkbox(checked = vm.noMobileData, onCheckedChange = { vm.noMobileData = it })
+                Text("Je n'ai pas de données mobiles : activer via un VPN", color = TextC, fontSize = 13.sp)
+            }
             GradientButton(
                 text = if (vm.busy) "Vérification..." else "Activer",
                 enabled = !vm.busy,
@@ -412,44 +424,11 @@ private fun ActivationScreen(vm: AppViewModel) {
             Text("Nous contacter (WhatsApp / Telegram)", color = Accent)
         }
 
-        AccountStatusCard(vm)
-
-        // Serveurs gratuits (compte validé par l'admin)
-        PanelCard(modifier = Modifier.padding(top = 14.dp)) {
-            Text("Serveurs gratuits", color = TextC, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            Text("Sans token, avec une limite de données par jour. Compte validé requis.", color = Muted, fontSize = 12.sp)
-            if (vm.freeServers.isEmpty() && vm.accountStatus?.canAccessFree == true) {
-                OutlinedButton(
-                    onClick = { vm.loadFreeServers() },
-                    enabled = !vm.freeLoading,
-                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp)
-                ) { Text(if (vm.freeLoading) "Chargement..." else "Voir les serveurs gratuits", color = Brand) }
-            }
-            vm.freeServers.forEach { sv ->
-                val lim = sv.optLong("daily_limit_bytes", 0L)
-                val op = if (sv.isNull("sim_operator")) "" else sv.optString("sim_operator", "")
-                val country = if (sv.isNull("country")) "" else sv.optString("country", "")
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 10.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .border(1.dp, Brand.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
-                        .clickable { vm.useFreeServer(sv) }
-                        .padding(12.dp)
-                ) {
-                    Text(sv.optString("name", "Serveur gratuit"), color = TextC, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        listOf(country, op, sv.optString("protocol", "").uppercase()).filter { it.isNotBlank() }.joinToString(" · "),
-                        color = Muted, fontSize = 12.sp
-                    )
-                    Text(
-                        if (lim > 0) "Limite : ${fmtBytes(lim)} / jour" else "Sans limite journalière",
-                        color = Accent, fontSize = 12.sp
-                    )
-                }
-            }
-        }
+        // Essai gratuit : token TEST-NVPN validé par l'admin ou le revendeur
+        OutlinedButton(
+            onClick = onTrial,
+            modifier = Modifier.fillMaxWidth().padding(top = 14.dp)
+        ) { Text("🎁 J'ai un token d'essai gratuit", color = Brand, fontWeight = FontWeight.SemiBold) }
 
         Spacer(Modifier.height(8.dp))
         val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->

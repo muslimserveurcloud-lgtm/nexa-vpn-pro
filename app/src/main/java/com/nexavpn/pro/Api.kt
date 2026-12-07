@@ -35,6 +35,9 @@ object Api {
         }
     }
 
+    /** Appel RPC public qui renvoie toujours le corps JSON (même en cas d'erreur métier). */
+    suspend fun rpcPublic(fn: String, body: JSONObject): JSONObject = rpc(fn, body)
+
     suspend fun activate(token: String, deviceId: String): Act = try {
         val r = rpc(
             "activate_vpn_token",

@@ -15,7 +15,7 @@ import kotlinx.coroutines.withContext
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val store = Store(app)
 
-    /** Identifiant de l'appareil (NEXA-XXXX-XXXX-XXXX), visible dès la page d'activation. */
+    /** Identifiant de l'appareil (16 caractères, NEXA compris), visible dès la page d'activation. */
     val deviceId: String = Device.id(app)
 
     var session by mutableStateOf(store.load())
@@ -33,132 +33,88 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var freeLoading by mutableStateOf(false)
         private set
 
-    // ---------- Compte utilisateur ----------
-    private val accounts = AccountStore(app)
-    var account by mutableStateOf(accounts.load())
+    // ---------- Essai gratuit (sans email ni mot de passe) ----------
+    private val trials = TrialStore(app)
+    var trial by mutableStateOf(trials.load())
         private set
-    var accountStatus by mutableStateOf<AccountStatus?>(null)
+    var trialStatus by mutableStateOf<String?>(null)
         private set
-    var authBusy by mutableStateOf(false)
+    var trialBusy by mutableStateOf(false)
         private set
-    var authMessage by mutableStateOf<String?>(null)
+    var trialMessage by mutableStateOf<String?>(null)
         private set
-    var authInfo by mutableStateOf<String?>(null)
+    var justRegistered by mutableStateOf(false)
         private set
+
+    /** L'utilisateur déclare ne pas avoir de données mobiles : activation via VPN autorisée. */
+    var noMobileData by mutableStateOf(false)
 
     init {
-        if (account != null) checkStatus()
+        if (trial != null) checkTrial()
     }
 
-    private suspend fun freshAccount(): Account? {
-        val a = account ?: return null
-        if (a.expiresAt - 60 > System.currentTimeMillis() / 1000) return a
-        return try {
-            val n = Auth.refresh(a); accounts.save(n); account = n; n
-        } catch (e: Exception) {
-            if (e is AuthException) signOutAccount()
-            null
-        }
-    }
-
-    fun clearAuthMessages() { authMessage = null; authInfo = null }
-
-    fun signUp(first: String, last: String, email: String, pass: String, pass2: String, country: String?) {
-        val f = first.trim(); val l = last.trim(); val e = email.trim().lowercase()
-        authMessage = when {
+    fun registerTrial(code: String, first: String, last: String, country: String?) {
+        val c = code.trim().uppercase(); val f = first.trim(); val l = last.trim()
+        trialMessage = when {
+            !TrialApi.CODE_RE.matches(c) -> "Token d'essai invalide. Format : TEST-NVPN-XXXX-XXXX-XXXX."
             f.isEmpty() || l.isEmpty() -> "Saisis ton nom et ton prénom."
-            !android.util.Patterns.EMAIL_ADDRESS.matcher(e).matches() -> "Adresse email invalide."
-            pass.length < 8 -> "Mot de passe : 8 caractères minimum."
-            pass != pass2 -> "Les deux mots de passe ne correspondent pas."
             country == null -> "Sélectionne ton pays."
             else -> null
         }
-        if (authMessage != null) return
+        if (trialMessage != null) return
         viewModelScope.launch {
-            authBusy = true; authInfo = null
+            trialBusy = true
             try {
-                val a = Auth.signUp(f, l, e, pass, country!!)
-                if (a != null) {
-                    accounts.save(a); account = a
-                    toast("Bienvenue $f ! Muslim Tech Dev te souhaite la bienvenue.")
-                    checkStatus()
+                val t = Trial(c, f, l, country!!)
+                val r = TrialApi.register(t, deviceId)
+                if (r.optBoolean("ok", false)) {
+                    trials.save(t); trial = t
+                    trialStatus = r.optString("status", "pending")
+                    justRegistered = true
+                    checkTrial()
                 } else {
-                    authInfo = "Compte créé ! Confirme ton email, puis connecte-toi."
-                }
-            } catch (ex: AuthException) { authMessage = ex.message }
-            catch (ex: Exception) { authMessage = "Connexion impossible. Vérifie ton réseau." }
-            authBusy = false
-        }
-    }
-
-    fun signIn(email: String, pass: String) {
-        val e = email.trim().lowercase()
-        if (e.isEmpty() || pass.isEmpty()) { authMessage = "Saisis ton email et ton mot de passe."; return }
-        viewModelScope.launch {
-            authBusy = true; authMessage = null; authInfo = null
-            try {
-                val a = Auth.signIn(e, pass)
-                accounts.save(a); account = a
-                checkStatus()
-            } catch (ex: AuthException) { authMessage = ex.message }
-            catch (ex: Exception) { authMessage = "Connexion impossible. Vérifie ton réseau." }
-            authBusy = false
-        }
-    }
-
-    fun recover(email: String) {
-        val e = email.trim().lowercase()
-        if (!android.util.Patterns.EMAIL_ADDRESS.matcher(e).matches()) { authMessage = "Saisis l'email de ton compte."; return }
-        viewModelScope.launch {
-            authBusy = true; authMessage = null; authInfo = null
-            try {
-                Auth.recover(e)
-                authInfo = "Si un compte existe pour cet email, un lien de réinitialisation vient d'être envoyé."
-            } catch (ex: AuthException) { authMessage = ex.message }
-            catch (ex: Exception) { authMessage = "Connexion impossible. Vérifie ton réseau." }
-            authBusy = false
-        }
-    }
-
-    fun checkStatus() {
-        viewModelScope.launch {
-            val a = freshAccount() ?: return@launch
-            try {
-                accountStatus = Auth.status(a)
-            } catch (ex: AuthException) {
-                if (ex.message == "session_expired") signOutAccount()
-            } catch (_: Exception) {}
-        }
-    }
-
-    fun signOutAccount() {
-        accounts.clear(); account = null; accountStatus = null; freeServers = emptyList()
-    }
-
-    fun loadFreeServers() {
-        viewModelScope.launch {
-            freeLoading = true
-            message = null
-            try {
-                val a = freshAccount()
-                if (a == null) {
-                    message = "Connecte-toi à ton compte pour voir les serveurs gratuits."
-                } else {
-                    val arr = Api.freeServers(a.access)
-                    freeServers = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
-                    if (freeServers.isEmpty()) message = "Aucun serveur gratuit disponible pour le moment."
+                    trialMessage = TrialApi.errorText(r.optString("code"))
                 }
             } catch (e: Exception) {
-                message = when (e.message) {
-                    "approval_required" -> "Ton compte attend la validation de l'administrateur."
-                    "sign_in_required" -> { signOutAccount(); "Session expirée, reconnecte-toi." }
-                    else -> "Impossible de charger les serveurs gratuits. Vérifie ton réseau."
-                }
-                if (e.message == "approval_required") checkStatus()
+                trialMessage = "Connexion impossible. Vérifie ton réseau."
             }
-            freeLoading = false
+            trialBusy = false
         }
     }
+
+    fun checkTrial() {
+        val t = trial ?: return
+        viewModelScope.launch {
+            trialBusy = true
+            try {
+                val r = TrialApi.status(t.code, deviceId)
+                if (r.optBoolean("ok", false)) {
+                    trialStatus = r.optString("status", "pending")
+                    trialMessage = null
+                    if (r.optBoolean("can_access_free", false)) {
+                        val arr = r.optJSONArray("servers") ?: org.json.JSONArray()
+                        freeServers = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+                        if (freeServers.isEmpty()) trialMessage = "Compte validé, mais aucun serveur gratuit n'est disponible pour le moment."
+                    } else {
+                        freeServers = emptyList()
+                        if (trialStatus == "approved") trialMessage = "Ton essai est terminé (expiré ou quota atteint)."
+                    }
+                } else {
+                    trialMessage = TrialApi.errorText(r.optString("code"))
+                }
+            } catch (e: Exception) {
+                trialMessage = "Connexion impossible. Vérifie ton réseau."
+            }
+            trialBusy = false
+        }
+    }
+
+    fun clearTrial() {
+        trials.clear(); trial = null; trialStatus = null; trialMessage = null
+        justRegistered = false; freeServers = emptyList()
+    }
+
+    fun dismissWelcome() { justRegistered = false }
 
     /** Utilise un serveur gratuit : crée une session locale sans token. */
     fun useFreeServer(server: org.json.JSONObject) {
@@ -178,6 +134,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             message = "Saisis ton token d'activation."
             return
         }
+        if (!vpnAllowed()) return
         activate(t)
     }
 
@@ -206,6 +163,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             toast(m)
             return
         }
+        if (!vpnAllowed()) { toast(message ?: ""); return }
         fromImport = true
         activate(cfg.token)
     }
@@ -216,6 +174,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val txt = withContext(Dispatchers.IO) { NexaFile.readUri(getApplication(), uri) }
             importText(txt)
         }
+    }
+
+    /** Consigne de l'administrateur : activer avec une connexion normale, sauf sans données mobiles. */
+    private fun vpnAllowed(): Boolean {
+        if (!noMobileData && NetCheck.vpnActive(getApplication())) {
+            message = "Coupe ton VPN et utilise une connexion normale pour activer ton token (consigne de l'administrateur). " +
+                "Si tu n'as pas de données mobiles, coche « Je n'ai pas de données mobiles »."
+            return false
+        }
+        return true
     }
 
     private fun toast(msg: String) {
@@ -255,6 +223,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         "device_limit" -> "Ce token est déjà utilisé sur le nombre maximum d'appareils."
         "device_mismatch" -> "Cette configuration est réservée à un autre appareil."
         "server_unavailable" -> "Serveur indisponible. Contacte ton revendeur."
-        else -> "Erreur inconnue ($status)."
+        else -> if (status.contains(' ')) status else "Erreur inconnue ($status)."
     }
 }
