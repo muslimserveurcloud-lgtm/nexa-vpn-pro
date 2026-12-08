@@ -88,6 +88,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import kotlinx.coroutines.withContext
 
 // ====================================================================== Accueil (Design Cockpit Cyber NEXA)
@@ -247,6 +249,12 @@ fun HomeScreen(vm: AppViewModel, s: Session, onOpenLogs: () -> Unit) {
     val limitReached = lim != null && used >= lim
     val supported = s.type in setOf("ssh", "vmess", "vless", "trojan")
     val canConnect = supported && !expired && !limitReached && !VpnState.connecting
+
+    // Retour visuel immédiat au toucher, avant même que le service ne démarre.
+    val haptic = LocalHapticFeedback.current
+    var tapped by remember { mutableStateOf(false) }
+    LaunchedEffect(VpnState.connecting, VpnState.connected) { tapped = false }
+    LaunchedEffect(tapped) { if (tapped) { delay(4000); tapped = false } }
 
     var wasConnected by remember { mutableStateOf(false) }
     LaunchedEffect(VpnState.connected) {
@@ -447,10 +455,12 @@ fun HomeScreen(vm: AppViewModel, s: Session, onOpenLogs: () -> Unit) {
             // Grand bouton tactile
             CyberActionButton(
                 connected = VpnState.connected,
-                connecting = VpnState.connecting,
+                connecting = VpnState.connecting || tapped,
                 enabled = canConnect
             ) {
-                if (VpnState.connecting) return@CyberActionButton
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                if (VpnState.connecting || tapped) return@CyberActionButton
+                tapped = true
                 if (VpnState.connected) {
                     stopVpn(ctx)
                 } else if (canConnect) {

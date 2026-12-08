@@ -218,7 +218,7 @@ fun protoLabel(type: String): String = when (type.lowercase()) {
 @Composable
 fun SplashScreen(onFinished: () -> Unit) {
     LaunchedEffect(Unit) {
-        delay(2200)
+        delay(1000)
         onFinished()
     }
     Column(

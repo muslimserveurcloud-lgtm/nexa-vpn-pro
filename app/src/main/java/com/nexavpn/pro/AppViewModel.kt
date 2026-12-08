@@ -51,6 +51,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         if (trial != null) checkTrial()
+        // Recharge la config du serveur depuis le panel à chaque ouverture :
+        // une modification faite par l'admin s'applique sans ressaisir le token.
+        session?.let { if (it.token != FreeQuota.FREE_TOKEN) activate(it.token, silent = true) }
     }
 
     fun registerTrial(code: String, first: String, last: String, country: String?) {
@@ -190,9 +193,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         Toast.makeText(getApplication<Application>(), msg, Toast.LENGTH_LONG).show()
     }
 
-    private fun activate(token: String) {
+    private fun activate(token: String, silent: Boolean = false) {
         viewModelScope.launch {
-            busy = true
+            if (!silent) busy = true
             message = null
             val app = getApplication<Application>()
             var usedId = deviceId
@@ -216,7 +219,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     if (fromImport) toast(errorText(r.status))
                 }
                 is Act.NetErr -> {
-                    message = "Connexion impossible. Vérifie ton réseau."
+                    if (!silent) message = "Connexion impossible. Vérifie ton réseau."
                     if (fromImport) toast("Connexion impossible. Vérifie ton réseau.")
                 }
             }
