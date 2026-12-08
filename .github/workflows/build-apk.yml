@@ -121,9 +121,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           APK="$(ls app/build/outputs/apk/*/*.apk | head -n 1)"
-          NAME="NexaVpnPro-v0.9.0-build${{ github.run_number }}.apk"
+          NAME="NexaVpnPro-v0.9.1-build${{ github.run_number }}.apk"
           cp "$APK" "$NAME"
-          gh release create "v0.9.0" "$NAME" \
-            --title "NEXA VPN PRO v0.9.0" \
-            --notes "🛡️ **NEXA VPN PRO v0.9.0** — Essai gratuit sans email (nom, prénom, pays + token TEST-NVPN validé par l'admin ou le revendeur), identifiant appareil 16 caractères, activation sur connexion normale (option sans données mobiles), cause d'erreur dans les logs." \
-            --latest || gh release upload "v0.9.0" "$NAME" --clobber
+          gh release create "v0.9.1" "$NAME" \
+            --title "NEXA VPN PRO v0.9.1" \
+            --notes "🛡️ **NEXA VPN PRO v0.9.1** — Correctif « nombre max d appareils atteint » pour les tokens liés avant la v0.9.0, message clair quand l hôte répond par une redirection (301)." \
+            --latest || gh release upload "v0.9.1" "$NAME" --clobber

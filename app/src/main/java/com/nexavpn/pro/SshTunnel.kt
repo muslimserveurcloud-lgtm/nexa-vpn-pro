@@ -182,6 +182,10 @@ class SshTunnel(private val cfg: TunnelConfig) : Engine {
         }
         val statusLine = buf.toString("ISO-8859-1").lineSequence().first()
         val code = statusLine.split(" ").getOrNull(1)?.toIntOrNull() ?: 0
+        if (code in 300..399) throw IOException(
+            "Proxy : $statusLine — l'hôte contacté est un site web normal, pas le serveur SSH. " +
+                "Mets l'hôte SSH (ex. bughost.domaine-wildcard) dans le champ Hôte."
+        )
         if (!(code in 200..299 || code == 101)) throw IOException("Proxy : $statusLine")
         return pb
     }

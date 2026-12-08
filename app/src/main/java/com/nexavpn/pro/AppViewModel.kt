@@ -194,7 +194,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             busy = true
             message = null
-            when (val r = Api.activate(token, deviceId)) {
+            val app = getApplication<Application>()
+            var usedId = deviceId
+            var res = Api.activate(token, deviceId)
+            // Token lié avant la v0.9.0 avec l'ancien format d'identifiant du même téléphone.
+            if (res is Act.Fail && (res.status == "device_limit" || res.status.contains("appareil", ignoreCase = true))) {
+                val legacy = Device.legacyId(app)
+                val retry = Api.activate(token, legacy)
+                if (retry is Act.Ok) { res = retry; usedId = legacy }
+            }
+            if (res is Act.Ok) Device.rememberBound(app, token, usedId)
+            when (val r = res) {
                 is Act.Ok -> {
                     store.save(r.session)
                     session = r.session

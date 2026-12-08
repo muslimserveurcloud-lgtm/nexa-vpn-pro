@@ -423,7 +423,7 @@ class NexaVpnService : VpnService() {
             return true
         }
         return try {
-            val r = runBlocking { Api.reportUsage(tk, Device.id(this@NexaVpnService), bytes) }
+            val r = runBlocking { Api.reportUsage(tk, Device.boundId(this@NexaVpnService, tk), bytes) }
             if (r.optBoolean("ok", false)) {
                 unsentBytes -= bytes
                 if (r.optBoolean("blocked", false)) {
