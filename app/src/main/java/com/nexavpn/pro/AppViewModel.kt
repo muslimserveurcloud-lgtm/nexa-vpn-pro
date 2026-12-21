@@ -53,7 +53,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (trial != null) checkTrial()
         // Recharge la config du serveur depuis le panel à chaque ouverture :
         // une modification faite par l'admin s'applique sans ressaisir le token.
-        session?.let { if (it.token != FreeQuota.FREE_TOKEN) activate(it.token, silent = true) }
+        session?.let {
+            if (it.token != FreeQuota.FREE_TOKEN) {
+                Usage.load(getApplication(), it.token)
+                flushUsage(it.token)
+                activate(it.token, silent = true)
+            }
+        }
+    }
+
+    /** Envoie au panel la consommation restée sur le téléphone (coupure réseau, app fermée...). */
+    private fun flushUsage(token: String) {
+        val app = getApplication<Application>()
+        val pend = Usage.pending(app, token)
+        if (pend <= 0 || VpnState.connected || VpnState.connecting) return
+        viewModelScope.launch {
+            try {
+                val r = withContext(Dispatchers.IO) { Api.reportUsage(token, Device.boundId(app, token), pend) }
+                if (r.optBoolean("ok", false)) {
+                    Usage.subPending(app, token, pend)
+                    Usage.setServerUsed(app, token, r.optLong("data_used_bytes", -1L))
+                    VpnState.unreported = Usage.pending(app, token)
+                }
+            } catch (_: Exception) {}
+        }
     }
 
     fun registerTrial(code: String, first: String, last: String, country: String?) {
@@ -209,6 +232,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (res is Act.Ok) Device.rememberBound(app, token, usedId)
             when (val r = res) {
                 is Act.Ok -> {
+                    Usage.load(app, token)
+                    Usage.setServerUsed(app, token, r.session.usedBytes)
                     store.save(r.session)
                     session = r.session
                     if (fromImport) toast("Configuration importée : ${r.session.serverName}")

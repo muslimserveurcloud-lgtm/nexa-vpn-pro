@@ -121,9 +121,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           APK="$(ls app/build/outputs/apk/*/*.apk | head -n 1)"
-          NAME="NexaVpnPro-v0.9.2-build${{ github.run_number }}.apk"
+          NAME="NexaVpnPro-v0.9.3-build${{ github.run_number }}.apk"
           cp "$APK" "$NAME"
-          gh release create "v0.9.2" "$NAME" \
-            --title "NEXA VPN PRO v0.9.2" \
-            --notes "🛡️ **NEXA VPN PRO v0.9.2** — Config serveur rechargée depuis le panel à chaque ouverture, bouton Connecter réactif (retour immédiat + vibration), démarrage plus rapide." \
-            --latest || gh release upload "v0.9.2" "$NAME" --clobber
+          gh release create "v0.9.3" "$NAME" \
+            --title "NEXA VPN PRO v0.9.3" \
+            --notes "🛡️ **NEXA VPN PRO v0.9.3** — Consommation de données enregistrée : elle ne revient plus à zéro après déconnexion/reconnexion et reste sauvegardée sans réseau." \
+            --latest || gh release upload "v0.9.3" "$NAME" --clobber

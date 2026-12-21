@@ -232,7 +232,7 @@ private fun TelemetryCard(
 fun HomeScreen(vm: AppViewModel, s: Session, onOpenLogs: () -> Unit) {
     val days = s.daysLeft()
     val lim = s.limitBytes
-    val used = s.usedBytes + (if (VpnState.connected) VpnState.sessionBytes else 0L)
+    val used = Usage.shown(s)
     val frac = if (lim == null || lim <= 0L) 1f else (used.toDouble() / lim).coerceIn(0.0, 1.0).toFloat()
     val barColor = when {
         lim == null -> Ok
@@ -691,7 +691,7 @@ private fun UsageRing(frac: Float, unlimited: Boolean, centerText: String, sub: 
 @Composable
 fun UsageScreen(s: Session) {
     val lim = s.limitBytes
-    val used = s.usedBytes + (if (VpnState.connected) VpnState.sessionBytes else 0L)
+    val used = Usage.shown(s)
     val frac = if (lim == null || lim <= 0L) 0f else (used.toDouble() / lim).coerceIn(0.0, 1.0).toFloat()
     val days = s.daysLeft()
     ScreenColumn {

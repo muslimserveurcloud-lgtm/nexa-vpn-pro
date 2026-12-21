@@ -173,6 +173,7 @@ class NexaVpnService : VpnService() {
         }
         stopping = false
         unsentBytes = 0L
+        if (session.token != FreeQuota.FREE_TOKEN) Usage.load(this, session.token)
         VpnState.sessionBytes = 0L
         VpnState.downBps = 0L
         VpnState.upBps = 0L
@@ -399,6 +400,7 @@ class NexaVpnService : VpnService() {
                 VpnState.sessionBytes = total
             }
 
+            token?.let { if (it != FreeQuota.FREE_TOKEN) VpnState.unreported = unsentBytes + Usage.pending(this, it) }
             val now = System.currentTimeMillis()
             if (unsentBytes > 0 && now - lastReport >= REPORT_EVERY_MS) {
                 lastReport = now
@@ -412,7 +414,8 @@ class NexaVpnService : VpnService() {
     private fun sendUsage(): Boolean {
         val tk = token ?: return false
         val bytes = unsentBytes
-        if (bytes <= 0) return true
+        val pend = if (tk == FreeQuota.FREE_TOKEN) 0L else Usage.pending(this, tk)
+        if (bytes + pend <= 0) return true
         if (tk == FreeQuota.FREE_TOKEN) {
             unsentBytes -= bytes
             val total = FreeQuota.add(this, freeServerId, bytes)
@@ -423,9 +426,12 @@ class NexaVpnService : VpnService() {
             return true
         }
         return try {
-            val r = runBlocking { Api.reportUsage(tk, Device.boundId(this@NexaVpnService, tk), bytes) }
+            val r = runBlocking { Api.reportUsage(tk, Device.boundId(this@NexaVpnService, tk), bytes + pend) }
             if (r.optBoolean("ok", false)) {
                 unsentBytes -= bytes
+                Usage.subPending(this, tk, pend)
+                Usage.setServerUsed(this, tk, r.optLong("data_used_bytes", -1L))
+                VpnState.unreported = unsentBytes + Usage.pending(this, tk)
                 if (r.optBoolean("blocked", false)) {
                     stopVpn("Quota de données épuisé.")
                     return false
@@ -473,7 +479,13 @@ class NexaVpnService : VpnService() {
         VpnState.status = message
         VpnState.addLog("Service arrêté")
 
-        if (unsentBytes > 0) {
+        val tk0 = token
+        if (tk0 != null && tk0 != FreeQuota.FREE_TOKEN) {
+            // Sauvegarde sur le téléphone avant tout envoi : rien n'est perdu même sans réseau.
+            if (unsentBytes > 0) { Usage.addPending(this, tk0, unsentBytes); unsentBytes = 0L }
+            VpnState.unreported = Usage.pending(this, tk0)
+            Thread { sendUsage() }.start()
+        } else if (unsentBytes > 0) {
             Thread { sendUsage() }.start()
         }
         stopSelf()

@@ -22,6 +22,11 @@ object VpnState {
     /** Octets échangés depuis le début de la connexion en cours. */
     var sessionBytes by mutableLongStateOf(0L)
 
+    /** Consommation mémorisée du token (voir Usage). */
+    var usageToken by mutableStateOf("")
+    var serverUsed by mutableLongStateOf(-1L)
+    var unreported by mutableLongStateOf(0L)
+
     /** Débits instantanés en bits par seconde. */
     var downBps by mutableLongStateOf(0L)
     var upBps by mutableLongStateOf(0L)
